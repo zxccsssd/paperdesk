@@ -9,8 +9,8 @@ pub use policy::{failure_code_name, is_retryable, normalize_profile};
 use crate::config::normalize_provider_profile;
 use crate::{
     current_epoch_ms, iso8601_utc_from_epoch_ms, sleep_millis, BackoffPolicy, ContractError,
-    FailureCode, FailureStage, ProviderAttemptAudit, ProviderFailure, ProviderKind,
-    ProviderProfile, RetryPolicy,
+    DownloadFailureDiagnostic, FailureCode, FailureStage, ProviderAttemptAudit, ProviderFailure,
+    ProviderKind, ProviderProfile, RetryPolicy,
 };
 use std::sync::{Arc, Condvar, Mutex};
 
@@ -49,6 +49,7 @@ pub struct ProviderRunError {
     pub http_status: Option<u16>,
     pub result_status: String,
     pub budget_cost: u32,
+    pub download_diagnostic: Option<DownloadFailureDiagnostic>,
 }
 
 impl ProviderRunError {
@@ -63,7 +64,13 @@ impl ProviderRunError {
             http_status,
             result_status: result_status.into(),
             budget_cost,
+            download_diagnostic: None,
         }
+    }
+
+    pub fn with_download_diagnostic(mut self, diagnostic: DownloadFailureDiagnostic) -> Self {
+        self.download_diagnostic = Some(diagnostic);
+        self
     }
 }
 
@@ -125,6 +132,7 @@ impl ProviderRunner {
             return Err(ProviderFailure {
                 error,
                 audits: vec![audit],
+                download_diagnostic: None,
             });
         }
 
@@ -152,6 +160,7 @@ impl ProviderRunner {
                 return Err(ProviderFailure {
                     error: error.error,
                     audits,
+                    download_diagnostic: error.download_diagnostic,
                 });
             }
 
@@ -213,6 +222,7 @@ impl ProviderRunner {
                     return Err(ProviderFailure {
                         error: error.error,
                         audits,
+                        download_diagnostic: error.download_diagnostic,
                     });
                 }
             }
@@ -228,6 +238,7 @@ impl ProviderRunner {
                 ),
             ),
             audits,
+            download_diagnostic: None,
         })
     }
 
@@ -296,6 +307,7 @@ impl ProviderRunner {
                         return Err(ProviderFailure {
                             error,
                             audits: vec![audit],
+                            download_diagnostic: None,
                         });
                     }
                 }

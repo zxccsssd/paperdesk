@@ -4,7 +4,7 @@ use crate::input_parser::{
     InputParser, ParsedInputItem, INPUT_SOURCE_CSV, INPUT_SOURCE_MULTILINE_TEXT,
 };
 use crate::state_machine::ItemStateMachine;
-use crate::storage::paths::{format_item_seq, TaskPaths};
+use crate::storage::paths::{format_item_id, format_item_seq, TaskPaths};
 use crate::storage::repository::{
     PersistedTaskBundle, SettingsRepository, TaskBundleRepository, TaskRepository,
     MIRROR_STATE_READY,
@@ -280,7 +280,7 @@ fn resolve_runtime_config(
 
 fn build_draft_item(task_id: &str, parsed: &ParsedInputItem) -> TaskItemRecord {
     TaskItemRecord {
-        item_id: format!("item_{:03}", parsed.source_row_index),
+        item_id: format_item_id(task_id, parsed.source_row_index),
         task_id: task_id.to_string(),
         seq_no: parsed.source_row_index,
         raw_input: parsed.raw_input.clone(),

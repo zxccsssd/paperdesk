@@ -2,6 +2,8 @@ use crate::{ContractError, FailureCode, FailureStage};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+const BODY_PREFIX_SNIFF_BYTES: usize = 4096;
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PdfFileManager;
 
@@ -50,22 +52,100 @@ impl PdfFileManager {
 }
 
 pub fn validate_pdf_bytes(bytes: &[u8]) -> Result<(), ContractError> {
-    let prefix = String::from_utf8_lossy(bytes).to_ascii_lowercase();
-    if prefix.starts_with("<html") || prefix.contains("login") || prefix.contains("403") {
+    if bytes.starts_with(b"%PDF-") {
+        return Ok(());
+    }
+
+    if looks_like_html_login_or_forbidden(bytes, None, None) {
         return Err(ContractError::new(
             FailureCode::PdfInvalidContent,
             FailureStage::PdfDownload,
             "html/login/403 page detected instead of a PDF payload",
         ));
     }
-    if !bytes.starts_with(b"%PDF-") {
+
+    Err(ContractError::new(
+        FailureCode::PdfInvalidContent,
+        FailureStage::PdfDownload,
+        "missing PDF magic bytes",
+    ))
+}
+
+pub fn validate_pdf_response(
+    bytes: &[u8],
+    http_status: u16,
+    mime_type: Option<&str>,
+) -> Result<(), ContractError> {
+    if bytes.starts_with(b"%PDF-") {
+        return Ok(());
+    }
+
+    if looks_like_html_login_or_forbidden(bytes, Some(http_status), mime_type) {
         return Err(ContractError::new(
             FailureCode::PdfInvalidContent,
             FailureStage::PdfDownload,
-            "missing PDF magic bytes",
+            "html/login/403 page detected instead of a PDF payload",
         ));
     }
-    Ok(())
+
+    Err(ContractError::new(
+        FailureCode::PdfInvalidContent,
+        FailureStage::PdfDownload,
+        "missing PDF magic bytes",
+    ))
+}
+
+pub fn body_prefix_kind(bytes: &[u8], mime_type: Option<&str>) -> &'static str {
+    if bytes.starts_with(b"%PDF-") {
+        return "pdf";
+    }
+    if bytes.is_empty() {
+        return "empty";
+    }
+
+    let prefix = response_prefix(bytes);
+    let trimmed = prefix.trim_start();
+    if is_html_content_type(mime_type)
+        || trimmed.starts_with("<!doctype html")
+        || trimmed.starts_with("<html")
+        || prefix.contains("<html")
+    {
+        return "html";
+    }
+    if prefix.contains("login") {
+        return "login";
+    }
+    if prefix.contains("403") {
+        return "forbidden";
+    }
+
+    "unknown"
+}
+
+fn looks_like_html_login_or_forbidden(
+    bytes: &[u8],
+    http_status: Option<u16>,
+    mime_type: Option<&str>,
+) -> bool {
+    matches!(http_status, Some(401 | 403))
+        || matches!(
+            body_prefix_kind(bytes, mime_type),
+            "html" | "login" | "forbidden"
+        )
+}
+
+fn response_prefix(bytes: &[u8]) -> String {
+    let end = bytes.len().min(BODY_PREFIX_SNIFF_BYTES);
+    String::from_utf8_lossy(&bytes[..end]).to_ascii_lowercase()
+}
+
+fn is_html_content_type(mime_type: Option<&str>) -> bool {
+    mime_type
+        .map(|value| {
+            let lowered = value.to_ascii_lowercase();
+            lowered.contains("text/html") || lowered.contains("application/xhtml+xml")
+        })
+        .unwrap_or(false)
 }
 
 fn walk_and_cleanup(root: &Path, cleaned: &mut Vec<PathBuf>) -> Result<(), ContractError> {

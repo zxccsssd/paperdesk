@@ -5,16 +5,16 @@ use crate::event_bus::{serialize_event, CoreEvent, EventBusConfig, InMemoryEvent
 use crate::input_parser::{InputParser, ParsedInputItem};
 use crate::pdf_download_service::discard_staged_pdf;
 use crate::state_machine::ItemStateMachine;
-use crate::storage::paths::{format_item_seq, TaskPaths};
+use crate::storage::paths::{format_item_id, format_item_seq, TaskPaths};
 use crate::storage::repository::{PersistedTaskBundle, TaskEventEnvelope, MIRROR_STATE_READY};
 use crate::storage::writer::TaskWriteBundle;
 use crate::summary::SummaryAggregator;
 use crate::{
-    ContractError, CreateTaskPayload, DedupeDecision, FailureCode, FailureStage,
-    GetTaskItemsResponse, ItemState, LogLevel, MetadataQuery, MetadataResolver, OACandidate,
-    OALocateQuery, OALocateService, PdfDownloadQuery, PdfDownloadService, ProviderAttemptAudit,
-    ResolvedMetadata, TaskDetailResponse, TaskFilter, TaskItemRecord, TaskLogEntry, TaskRecord,
-    TaskRuntimeConfig, TaskSummaryUpdatedEvent,
+    ContractError, CreateTaskPayload, DedupeDecision, DownloadFailureDiagnostic, FailureCode,
+    FailureStage, GetTaskItemsResponse, ItemState, LogLevel, MetadataQuery, MetadataResolver,
+    OACandidate, OALocateQuery, OALocateService, PdfDownloadQuery, PdfDownloadService,
+    ProviderAttemptAudit, ResolvedMetadata, TaskDetailResponse, TaskFilter, TaskItemRecord,
+    TaskLogEntry, TaskRecord, TaskRuntimeConfig, TaskSummaryUpdatedEvent,
 };
 use error_normalizer::normalize_download_result;
 use serde_json::{json, Value};
@@ -452,6 +452,7 @@ where
                 outcome
             }
             Err(failure) => {
+                let download_diagnostic = failure.download_diagnostic.clone();
                 audits.extend(patch_audits(
                     failure.audits,
                     &request.task_id,
@@ -459,13 +460,17 @@ where
                     "download_pdf",
                 ));
                 handle_download_failure(request, item, event_bus, &failure.error);
-                merge_json(
-                    &mut artifact.source_json,
-                    &json!({
+                let mut failed_download = json!({
                         "selected_oa_url": selected_candidate.url.clone(),
                         "download_status": "failed",
-                    }),
-                );
+                });
+                if let Some(diagnostic) = download_diagnostic.as_ref() {
+                    merge_json_value(
+                        &mut failed_download,
+                        &json!({ "download": failed_download_json(diagnostic) }),
+                    );
+                }
+                merge_json(&mut artifact.source_json, &failed_download);
                 return ItemExecutionOutcome {
                     audits,
                     dedupe: noop_dedupe_decision(),
@@ -679,7 +684,7 @@ fn build_task_item(
 ) -> TaskItemRecord {
     let item_paths = task_paths.item(parsed.source_row_index);
     TaskItemRecord {
-        item_id: format!("item_{:03}", parsed.source_row_index),
+        item_id: format_item_id(&request.task_id, parsed.source_row_index),
         task_id: request.task_id.clone(),
         seq_no: parsed.source_row_index,
         raw_input: parsed.raw_input.clone(),
@@ -885,6 +890,16 @@ fn source_json(
             "metadata_merged": outcome.decision.metadata_merged,
             "pdf_reused": outcome.decision.pdf_reused,
         })),
+    })
+}
+
+fn failed_download_json(diagnostic: &DownloadFailureDiagnostic) -> Value {
+    json!({
+        "final_url": diagnostic.final_url.clone(),
+        "http_status": diagnostic.http_status,
+        "mime_type": diagnostic.mime_type.clone(),
+        "body_prefix_kind": diagnostic.body_prefix_kind.clone(),
+        "validated_as_pdf": false,
     })
 }
 

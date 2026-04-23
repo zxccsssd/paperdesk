@@ -144,6 +144,10 @@ pub fn format_item_seq(seq_no: u32) -> String {
     format!("{seq_no:03}")
 }
 
+pub fn format_item_id(task_id: &str, seq_no: u32) -> String {
+    format!("{task_id}_item_{}", format_item_seq(seq_no))
+}
+
 fn with_suffix(path: PathBuf, suffix: &str) -> PathBuf {
     let mut os = OsString::from(path.as_os_str());
     os.push(suffix);

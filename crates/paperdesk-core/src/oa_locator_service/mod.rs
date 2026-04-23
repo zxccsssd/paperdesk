@@ -49,6 +49,7 @@ where
                     Err(ProviderFailure {
                         error: fallback_failure.error,
                         audits,
+                        download_diagnostic: fallback_failure.download_diagnostic,
                     })
                 }
             },

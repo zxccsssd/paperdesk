@@ -62,6 +62,34 @@ fn http_pdf_downloader_stages_valid_pdf_payload() {
 }
 
 #[test]
+fn http_pdf_downloader_accepts_pdf_payload_with_embedded_403_text() {
+    let transport = MockHttpTransport::default().with_fixture(
+        "GET",
+        "https://example.test/paper-with-number.pdf",
+        MockResponse::Ok(paperdesk_core::HttpResponse {
+            status: 200,
+            headers: vec![("content-type".to_string(), "application/pdf".to_string())],
+            body_bytes: b"%PDF-1.7\n1 0 obj\n(ordinary page text 403)\nendobj".to_vec(),
+        }),
+    );
+    let downloader = HttpPdfDownloader::new(transport, profile());
+    let workspace = temp_dir("pdf_download_embedded_403");
+    let staged = workspace.join("paper.pdf.part");
+
+    let outcome = downloader
+        .download_pdf(PdfDownloadQuery {
+            url: "https://example.test/paper-with-number.pdf".to_string(),
+            temp_path: staged.to_string_lossy().into_owned(),
+            timeout_secs: 30,
+        })
+        .expect("valid PDF should not be rejected for embedded text");
+
+    assert!(staged.exists());
+    assert!(outcome.result.validated_as_pdf);
+    assert_eq!(outcome.result.http_status, 200);
+}
+
+#[test]
 fn http_pdf_downloader_rejects_html_login_page() {
     let transport = MockHttpTransport::default().with_fixture(
         "GET",
@@ -88,5 +116,11 @@ fn http_pdf_downloader_rejects_html_login_page() {
         failure.error.code,
         paperdesk_core::FailureCode::PdfInvalidContent
     );
+    let diagnostic = failure
+        .download_diagnostic
+        .expect("html failure should include download diagnostics");
+    assert_eq!(diagnostic.http_status, 200);
+    assert_eq!(diagnostic.mime_type, "text/html");
+    assert_eq!(diagnostic.body_prefix_kind, "html");
     assert!(!staged.exists());
 }

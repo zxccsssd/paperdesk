@@ -3,6 +3,48 @@ import { useNavigate } from "react-router-dom";
 
 import { usePaperdeskClient } from "../../app/store";
 
+function formatCreateTaskError(error: unknown): string {
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+
+  if (error && typeof error === "object") {
+    const structured = error as {
+      message?: unknown;
+      code?: unknown;
+      stage?: unknown;
+    };
+
+    if (typeof structured.message === "string" && structured.message.trim()) {
+      return structured.message;
+    }
+
+    const parts = [
+      typeof structured.code === "string" && structured.code.trim()
+        ? `code: ${structured.code}`
+        : null,
+      typeof structured.stage === "string" && structured.stage.trim()
+        ? `stage: ${structured.stage}`
+        : null,
+    ].filter(Boolean);
+
+    if (parts.length > 0) {
+      return parts.join(" / ");
+    }
+
+    try {
+      const serialized = JSON.stringify(error);
+      if (serialized) {
+        return serialized;
+      }
+    } catch {
+      // Fall through to the generic string conversion below.
+    }
+  }
+
+  return String(error);
+}
+
 export function CreateTaskPage() {
   const client = usePaperdeskClient();
   const navigate = useNavigate();
@@ -51,9 +93,7 @@ export function CreateTaskPage() {
 
       navigate(`/tasks/${response.task_id}`);
     } catch (submitError) {
-      setError(
-        submitError instanceof Error ? submitError.message : String(submitError),
-      );
+      setError(formatCreateTaskError(submitError));
     } finally {
       setSaving(false);
     }

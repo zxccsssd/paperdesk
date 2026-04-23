@@ -146,6 +146,14 @@ pub struct DownloadResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DownloadFailureDiagnostic {
+    pub final_url: String,
+    pub http_status: u16,
+    pub mime_type: String,
+    pub body_prefix_kind: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DedupeDecision {
     pub is_duplicate: bool,
     pub canonical_item_id: Option<String>,

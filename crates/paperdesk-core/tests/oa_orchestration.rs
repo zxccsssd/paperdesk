@@ -21,6 +21,7 @@ impl OALocateService for StubLocator {
                     "oa provider failed",
                 ),
                 audits: vec![audit(self.provider_name)],
+                download_diagnostic: None,
             });
         }
 

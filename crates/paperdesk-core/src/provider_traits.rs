@@ -1,6 +1,6 @@
 use crate::{
-    ContractError, DownloadResult, HealthCheckResult, LlmProviderConfig, OACandidate,
-    ProviderAttemptAudit, ResolvedMetadata,
+    ContractError, DownloadFailureDiagnostic, DownloadResult, HealthCheckResult, LlmProviderConfig,
+    OACandidate, ProviderAttemptAudit, ResolvedMetadata,
 };
 use serde_json::Value;
 
@@ -101,6 +101,7 @@ pub trait ArtifactCache {
 pub struct ProviderFailure {
     pub error: ContractError,
     pub audits: Vec<ProviderAttemptAudit>,
+    pub download_diagnostic: Option<DownloadFailureDiagnostic>,
 }
 
 impl ProviderFailure {
@@ -108,6 +109,7 @@ impl ProviderFailure {
         Self {
             error,
             audits: Vec::new(),
+            download_diagnostic: None,
         }
     }
 }

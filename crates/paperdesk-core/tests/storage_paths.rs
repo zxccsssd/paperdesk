@@ -1,4 +1,4 @@
-use paperdesk_core::storage::paths::{format_item_seq, TaskPaths};
+use paperdesk_core::storage::paths::{format_item_id, format_item_seq, TaskPaths};
 use std::path::PathBuf;
 
 #[test]
@@ -22,6 +22,7 @@ fn task_paths_follow_the_frozen_m1_layout_rules() {
 
     let item = paths.item(7);
     assert_eq!(format_item_seq(7), "007");
+    assert_eq!(format_item_id("task-001", 7), "task-001_item_007");
     assert_eq!(
         item.dir(),
         tasks_root.join("task-001").join("items").join("007")

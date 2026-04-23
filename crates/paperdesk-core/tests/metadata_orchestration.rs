@@ -20,6 +20,7 @@ impl MetadataResolver for StubResolver {
             return Err(ProviderFailure {
                 error: error.clone(),
                 audits: vec![audit(self.provider_name)],
+                download_diagnostic: None,
             });
         }
 

@@ -15,6 +15,7 @@ use paperdesk_core::{
 };
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy)]
 struct M6NoopTaskExecutor;
@@ -145,6 +146,39 @@ fn m6_offline_demo_task_creates_basic_dual_write_artifacts() {
 }
 
 #[test]
+fn create_task_uses_globally_unique_item_ids_across_tasks() {
+    let workspace = temp_dir("create_task_unique_item_ids");
+    let runtime = m6_runtime(&workspace);
+    let first = runtime
+        .facade()
+        .create_task(single_doi_payload("first"))
+        .expect("first task should create");
+    std::thread::sleep(Duration::from_millis(2));
+    let second = runtime
+        .facade()
+        .create_task(single_doi_payload("second"))
+        .expect("second task should not reuse the first item_id");
+
+    let first_detail = runtime
+        .facade()
+        .get_task_detail(&first.task_id)
+        .expect("first task detail should load");
+    let second_detail = runtime
+        .facade()
+        .get_task_detail(&second.task_id)
+        .expect("second task detail should load");
+
+    assert_eq!(first_detail.items[0].seq_no, 1);
+    assert_eq!(second_detail.items[0].seq_no, 1);
+    assert_ne!(
+        first_detail.items[0].item_id,
+        second_detail.items[0].item_id
+    );
+    assert!(first_detail.items[0].item_id.starts_with(&first.task_id));
+    assert!(second_detail.items[0].item_id.starts_with(&second.task_id));
+}
+
+#[test]
 fn m6_online_demo_task_matches_create_task_dto() {
     let payload: CreateTaskPayload =
         serde_json::from_str(include_str!("../../../examples/m6-demo-task-online.json"))
@@ -152,6 +186,16 @@ fn m6_online_demo_task_matches_create_task_dto() {
 
     assert_eq!(payload.display_name, "m6-demo-online");
     assert_eq!(payload.raw_input_lines.len(), 1);
+}
+
+fn single_doi_payload(display_name: &str) -> CreateTaskPayload {
+    CreateTaskPayload {
+        display_name: display_name.to_string(),
+        input_source_type: "multiline_text".to_string(),
+        raw_input_lines: vec!["10.1371/journal.pone.0000308".to_string()],
+        import_file_name: Some("batch.txt".to_string()),
+        runtime_config_override: None,
+    }
 }
 
 fn m6_runtime(workspace: &Path) -> AppRuntime {

@@ -1,9 +1,10 @@
 use crate::common::{build_user_agent, effective_url, header_value, sha256_hex};
-use paperdesk_core::storage::pdf_file::{validate_pdf_bytes, PdfFileManager};
+use paperdesk_core::storage::pdf_file::{body_prefix_kind, validate_pdf_response, PdfFileManager};
 use paperdesk_core::{
-    ContractError, DownloadResult, FailureCode, FailureStage, HttpRequest, HttpTransport,
-    PdfDownloadOutcome, PdfDownloadQuery, PdfDownloadService, ProviderFailure, ProviderKind,
-    ProviderProfile, ProviderRunContext, ProviderRunError, ProviderRunSuccess, ProviderRunner,
+    ContractError, DownloadFailureDiagnostic, DownloadResult, FailureCode, FailureStage,
+    HttpRequest, HttpResponse, HttpTransport, PdfDownloadOutcome, PdfDownloadQuery,
+    PdfDownloadService, ProviderFailure, ProviderKind, ProviderProfile, ProviderRunContext,
+    ProviderRunError, ProviderRunSuccess, ProviderRunner,
 };
 use std::path::Path;
 
@@ -59,6 +60,9 @@ where
                 .map_err(|error| ProviderRunError::new(error, None, "transport_error", 1))?;
 
             let final_url = effective_url(&response, &query.url);
+            let mime_type = header_value(&response, "content-type");
+            let diagnostic =
+                download_diagnostic(&final_url, response.status, mime_type.as_deref(), &response);
             if response.status == 403 {
                 return Err(ProviderRunError::new(
                     ContractError::new(
@@ -69,7 +73,8 @@ where
                     Some(403),
                     "forbidden",
                     1,
-                ));
+                )
+                .with_download_diagnostic(diagnostic));
             }
             if response.status >= 400 {
                 return Err(ProviderRunError::new(
@@ -81,8 +86,15 @@ where
                     Some(response.status),
                     "http_error",
                     1,
-                ));
+                )
+                .with_download_diagnostic(diagnostic));
             }
+
+            validate_pdf_response(&response.body_bytes, response.status, mime_type.as_deref())
+                .map_err(|error| {
+                    ProviderRunError::new(error, Some(response.status), "invalid_content", 1)
+                        .with_download_diagnostic(diagnostic.clone())
+                })?;
 
             self.pdf_manager
                 .stage_pdf_download(Path::new(&query.temp_path), &response.body_bytes)
@@ -92,13 +104,10 @@ where
                         _ => "write_error",
                     };
                     ProviderRunError::new(error, Some(response.status), result_status, 1)
+                        .with_download_diagnostic(diagnostic.clone())
                 })?;
 
-            let mime_type = header_value(&response, "content-type")
-                .unwrap_or_else(|| "application/pdf".to_string());
-            validate_pdf_bytes(&response.body_bytes).map_err(|error| {
-                ProviderRunError::new(error, Some(response.status), "invalid_content", 1)
-            })?;
+            let mime_type = mime_type.unwrap_or_else(|| "application/pdf".to_string());
 
             Ok(ProviderRunSuccess::ok(
                 DownloadResult {
@@ -121,5 +130,19 @@ where
             result,
             audits,
         })
+    }
+}
+
+fn download_diagnostic(
+    final_url: &str,
+    http_status: u16,
+    mime_type: Option<&str>,
+    response: &HttpResponse,
+) -> DownloadFailureDiagnostic {
+    DownloadFailureDiagnostic {
+        final_url: final_url.to_string(),
+        http_status,
+        mime_type: mime_type.unwrap_or("application/octet-stream").to_string(),
+        body_prefix_kind: body_prefix_kind(&response.body_bytes, mime_type).to_string(),
     }
 }
