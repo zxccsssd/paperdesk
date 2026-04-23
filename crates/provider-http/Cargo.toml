@@ -1,0 +1,9 @@
+[package]
+name = "provider-http"
+edition = "2021"
+license = "MIT"
+version = "0.1.0"
+
+[dependencies]
+paperdesk-core = { path = "../paperdesk-core" }
+serde_json = "1"

@@ -1,0 +1,15 @@
+{
+  "display_name": "m6-demo-online",
+  "input_source_type": "multiline_text",
+  "raw_input_lines": [
+    "10.1371/journal.pone.0000308"
+  ],
+  "import_file_name": "m6-demo-online.txt",
+  "runtime_config_override": {
+    "metadata_concurrency": 1,
+    "download_concurrency": 1,
+    "metadata_timeout_secs": 15,
+    "download_timeout_secs": 90,
+    "retry_limit": 1
+  }
+}

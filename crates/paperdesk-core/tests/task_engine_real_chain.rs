@@ -1,0 +1,271 @@
+mod common;
+
+use common::temp_dir;
+use paperdesk_core::metadata_service::FixedMetadataOrchestrator;
+use paperdesk_core::oa_locator_service::FixedOALocator;
+use paperdesk_core::pdf_download_service::ManagedPdfDownloadService;
+use paperdesk_core::storage::repository::{
+    MigrationRepository, SqliteRepository, TaskBundleRepository, MIRROR_STATE_READY,
+};
+use paperdesk_core::storage::writer::FixedDualWriteCoordinator;
+use paperdesk_core::task_engine::{
+    build_task_write_bundle, ExecuteTaskRequest, TaskControl, TaskEngine,
+};
+use paperdesk_core::{
+    BackoffPolicy, CreateTaskPayload, CreateTaskRuntimeConfigOverride, ItemState, ProviderProfile,
+    RetryBackoffStrategy, RetryPolicy, TaskRuntimeConfig, TaskStatus,
+};
+use provider_http::common::percent_encode_component;
+use provider_http::mock::{MockHttpTransport, MockResponse};
+use provider_http::{
+    CrossrefMetadataProvider, HttpPdfDownloader, OpenAlexMetadataProvider, OpenAlexOALocator,
+    UnpaywallOALocator,
+};
+
+fn profile(name: &str, base_url: &str, email: Option<&str>) -> ProviderProfile {
+    ProviderProfile {
+        provider_name: name.to_string(),
+        enabled: true,
+        contact_email: email.map(str::to_string),
+        api_key: None,
+        base_url: base_url.to_string(),
+        max_concurrency: 1,
+        min_request_interval_ms: 0,
+        retry_policy: RetryPolicy {
+            max_attempts: 1,
+            retryable_status_codes: vec![429, 500, 503],
+            retryable_error_kinds: vec!["internal_error".to_string()],
+        },
+        backoff_policy: BackoffPolicy {
+            strategy: RetryBackoffStrategy::ExponentialJitter,
+            base_delay_ms: 1,
+            max_delay_ms: 2,
+        },
+        daily_budget: Some(10),
+        user_agent_suffix: Some("paperdesk-tests".to_string()),
+    }
+}
+
+fn runtime_config() -> TaskRuntimeConfig {
+    TaskRuntimeConfig {
+        metadata_concurrency: 2,
+        download_concurrency: 1,
+        metadata_timeout_secs: 15,
+        download_timeout_secs: 90,
+        retry_limit: 1,
+    }
+}
+
+#[test]
+fn real_provider_chain_feeds_dual_write_protocol() {
+    let doi = "10.1000/demo";
+    let crossref_url = format!(
+        "https://api.crossref.org/works/{}",
+        percent_encode_component(doi)
+    );
+    let openalex_filter = percent_encode_component(&format!("doi:https://doi.org/{doi}"));
+    let openalex_url = format!(
+        "https://api.openalex.org/works?filter={openalex_filter}&per-page=1&mailto={}",
+        percent_encode_component("researcher@example.com")
+    );
+    let unpaywall_url = format!(
+        "https://api.unpaywall.org/{}?email={}",
+        percent_encode_component(doi),
+        percent_encode_component("researcher@example.com")
+    );
+    let pdf_url = "https://oa.example.test/paper.pdf";
+
+    let transport = MockHttpTransport::default()
+        .with_fixture(
+            "GET",
+            &crossref_url,
+            MockResponse::Ok(paperdesk_core::HttpResponse {
+                status: 200,
+                headers: vec![("content-type".to_string(), "application/json".to_string())],
+                body_bytes: br#"{
+                  "message": {
+                    "DOI": "10.1000/demo",
+                    "title": ["Crossref Title"],
+                    "author": [{"given":"Alice","family":"Smith"}],
+                    "publisher": "",
+                    "container-title": [""],
+                    "issued": {"date-parts": [[2024]]}
+                  }
+                }"#
+                .to_vec(),
+            }),
+        )
+        .with_fixture(
+            "GET",
+            &openalex_url,
+            MockResponse::Ok(paperdesk_core::HttpResponse {
+                status: 200,
+                headers: vec![("content-type".to_string(), "application/json".to_string())],
+                body_bytes: br#"{
+                  "results": [{
+                    "doi": "https://doi.org/10.1000/demo",
+                    "display_name": "OpenAlex Title",
+                    "publication_year": 2024,
+                    "authorships": [{"author": {"display_name": "Alice Smith"}}],
+                    "primary_location": {
+                      "source": {
+                        "display_name": "OpenAlex Venue",
+                        "host_organization_name": "OpenAlex Publisher"
+                      }
+                    }
+                  }]
+                }"#
+                .to_vec(),
+            }),
+        )
+        .with_fixture(
+            "GET",
+            &unpaywall_url,
+            MockResponse::Ok(paperdesk_core::HttpResponse {
+                status: 200,
+                headers: vec![("content-type".to_string(), "application/json".to_string())],
+                body_bytes: format!(
+                    r#"{{
+                      "best_oa_location": {{
+                        "url_for_pdf": "{pdf_url}",
+                        "license": "cc-by",
+                        "version": "published"
+                      }},
+                      "oa_locations": []
+                    }}"#
+                )
+                .into_bytes(),
+            }),
+        )
+        .with_fixture(
+            "GET",
+            pdf_url,
+            MockResponse::Ok(paperdesk_core::HttpResponse {
+                status: 200,
+                headers: vec![("content-type".to_string(), "application/pdf".to_string())],
+                body_bytes: b"%PDF-1.7 integrated chain".to_vec(),
+            }),
+        );
+
+    let metadata = FixedMetadataOrchestrator::new(
+        CrossrefMetadataProvider::new(
+            transport.clone(),
+            profile(
+                "crossref",
+                "https://api.crossref.org",
+                Some("researcher@example.com"),
+            ),
+        ),
+        OpenAlexMetadataProvider::new(
+            transport.clone(),
+            profile(
+                "openalex",
+                "https://api.openalex.org",
+                Some("researcher@example.com"),
+            ),
+        ),
+    );
+    let oa = FixedOALocator::new(
+        UnpaywallOALocator::new(
+            transport.clone(),
+            profile(
+                "unpaywall",
+                "https://api.unpaywall.org",
+                Some("researcher@example.com"),
+            ),
+        ),
+        OpenAlexOALocator::new(
+            transport.clone(),
+            profile(
+                "openalex",
+                "https://api.openalex.org",
+                Some("researcher@example.com"),
+            ),
+        ),
+    );
+    let downloader = ManagedPdfDownloadService::new(HttpPdfDownloader::new(
+        transport,
+        profile(
+            "downloader",
+            "https://download.example.test",
+            Some("researcher@example.com"),
+        ),
+    ));
+    let engine = TaskEngine::new(metadata, oa, downloader);
+
+    let workspace = temp_dir("task_engine_real_chain");
+    let tasks_root = workspace.join("tasks");
+    let db_path = workspace.join("paperdesk.db");
+    let repository = SqliteRepository::new(&db_path);
+    repository
+        .migrate_to_latest()
+        .expect("migrations should apply");
+
+    let (report, artifacts) = engine
+        .execute_with_artifacts(ExecuteTaskRequest {
+            task_id: "task_real_chain".to_string(),
+            display_name: "real".to_string(),
+            tasks_root: tasks_root.to_string_lossy().into_owned(),
+            created_at: "2026-04-22T00:00:00Z".to_string(),
+            updated_at: "2026-04-22T00:00:01Z".to_string(),
+            payload: CreateTaskPayload {
+                display_name: "real".to_string(),
+                input_source_type: "multiline_text".to_string(),
+                raw_input_lines: vec![doi.to_string()],
+                import_file_name: Some("demo.txt".to_string()),
+                runtime_config_override: Some(CreateTaskRuntimeConfigOverride {
+                    metadata_concurrency: Some(2),
+                    download_concurrency: Some(1),
+                    metadata_timeout_secs: Some(15),
+                    download_timeout_secs: Some(90),
+                    retry_limit: Some(1),
+                }),
+            },
+            runtime_config: runtime_config(),
+            control: TaskControl::default(),
+        })
+        .expect("real chain should complete");
+
+    assert_eq!(report.task.status, TaskStatus::Completed);
+    assert_eq!(report.items[0].state, ItemState::Completed);
+    assert_eq!(report.audits.len(), 4);
+    assert_eq!(artifacts.item_artifacts.len(), 1);
+    assert!(artifacts.item_artifacts[0].staged_pdf_path.is_some());
+
+    let write_bundle =
+        build_task_write_bundle(&report, &artifacts).expect("write bundle should build");
+    FixedDualWriteCoordinator::new(repository.clone())
+        .persist(&tasks_root, &write_bundle)
+        .expect("dual write should commit staged outputs");
+
+    let task_dir = tasks_root.join("task_real_chain");
+    assert!(task_dir.join("task.json").exists());
+    assert!(task_dir.join("summary.json").exists());
+    assert!(task_dir
+        .join("items")
+        .join("001")
+        .join("metadata.json")
+        .exists());
+    assert!(task_dir
+        .join("items")
+        .join("001")
+        .join("source.json")
+        .exists());
+    assert!(task_dir
+        .join("items")
+        .join("001")
+        .join("paper.pdf")
+        .exists());
+    assert!(!task_dir
+        .join("items")
+        .join("001")
+        .join("paper.pdf.part")
+        .exists());
+
+    let loaded = repository
+        .load_task_bundle("task_real_chain")
+        .expect("bundle load should succeed")
+        .expect("bundle should exist");
+    assert_eq!(loaded.mirror_state, MIRROR_STATE_READY);
+    assert_eq!(loaded.items[0].state, ItemState::Completed);
+}

@@ -1,0 +1,21 @@
+:root {
+  --font-sans: "IBM Plex Sans", "Segoe UI", "PingFang SC", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
+  --bg-canvas: #f4efe7;
+  --bg-panel: rgba(255, 251, 246, 0.86);
+  --bg-panel-strong: #fffaf2;
+  --ink-main: #1d2430;
+  --ink-muted: #5d6673;
+  --line-soft: rgba(29, 36, 48, 0.12);
+  --accent: #0d8b8b;
+  --accent-strong: #0a5f75;
+  --accent-warm: #d36a3d;
+  --success: #1f8f5f;
+  --warning: #c6841b;
+  --danger: #b64242;
+  --shadow-lg: 0 24px 60px rgba(13, 27, 42, 0.13);
+  --shadow-sm: 0 10px 24px rgba(13, 27, 42, 0.08);
+  --radius-lg: 26px;
+  --radius-md: 18px;
+  --radius-sm: 12px;
+}

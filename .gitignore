@@ -1,0 +1,22 @@
+# Build outputs
+/target/
+/apps/desktop-ui/dist/
+
+# Dependency installs
+/apps/desktop-ui/node_modules/
+
+# Runtime data and generated release artifacts
+/data/
+/release-artifacts/
+
+# Local installer/tooling binaries
+/rustup-init.exe
+
+# Local logs and temporary files
+*.log
+*.tmp
+*.part
+
+# OS/editor noise
+.DS_Store
+Thumbs.db

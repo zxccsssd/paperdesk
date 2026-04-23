@@ -1,0 +1,17 @@
+{
+  "display_name": "demo-doi-batch",
+  "input_source_type": "multiline_text",
+  "raw_input_lines": [
+    "10.1038/s41586-023-06226-x",
+    "10.1145/3613904.3642596"
+  ],
+  "import_file_name": "batch.txt",
+  "runtime_config_override": {
+    "metadata_concurrency": 4,
+    "download_concurrency": 2,
+    "metadata_timeout_secs": 15,
+    "download_timeout_secs": 90,
+    "retry_limit": 2
+  }
+}
+

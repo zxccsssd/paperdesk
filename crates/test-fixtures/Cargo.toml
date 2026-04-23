@@ -1,0 +1,9 @@
+[package]
+name = "test-fixtures"
+edition = "2021"
+license = "MIT"
+version = "0.1.0"
+
+[dependencies]
+paperdesk-core = { path = "../paperdesk-core" }
+provider-http = { path = "../provider-http" }

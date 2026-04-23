@@ -1,0 +1,14 @@
+[workspace]
+members = [
+  "apps/desktop-ui/src-tauri",
+  "crates/app-bridge-tauri",
+  "crates/paperdesk-core",
+  "crates/provider-http",
+  "crates/test-fixtures",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+version = "0.1.0"

@@ -1,0 +1,102 @@
+use paperdesk_core::metadata_service::FixedMetadataOrchestrator;
+use paperdesk_core::{
+    ContractError, MetadataQuery, MetadataResolutionOutcome, MetadataResolver,
+    ProviderAttemptAudit, ProviderFailure, ProviderKind, ResolvedMetadata,
+};
+
+#[derive(Clone)]
+struct StubResolver {
+    metadata: Option<ResolvedMetadata>,
+    failure: Option<ContractError>,
+    provider_name: &'static str,
+}
+
+impl MetadataResolver for StubResolver {
+    fn resolve_metadata(
+        &self,
+        _query: MetadataQuery,
+    ) -> Result<MetadataResolutionOutcome, ProviderFailure> {
+        if let Some(error) = &self.failure {
+            return Err(ProviderFailure {
+                error: error.clone(),
+                audits: vec![audit(self.provider_name)],
+            });
+        }
+
+        Ok(MetadataResolutionOutcome {
+            metadata: self.metadata.clone().expect("stub metadata should exist"),
+            audits: vec![audit(self.provider_name)],
+        })
+    }
+}
+
+#[test]
+fn metadata_orchestrator_only_backfills_missing_fields() {
+    let primary = StubResolver {
+        provider_name: "crossref",
+        failure: None,
+        metadata: Some(ResolvedMetadata {
+            doi: "10.1000/demo".to_string(),
+            title: "Primary Title".to_string(),
+            authors: vec!["Alice".to_string()],
+            first_author: Some("Alice".to_string()),
+            year: None,
+            venue: None,
+            publisher: None,
+            source_provider: "crossref".to_string(),
+            source_confidence: 90,
+            completeness_score: 50,
+            raw_payload_ref: Some("crossref://demo".to_string()),
+        }),
+    };
+    let supplement = StubResolver {
+        provider_name: "openalex",
+        failure: None,
+        metadata: Some(ResolvedMetadata {
+            doi: "10.1000/demo".to_string(),
+            title: "Supplement Title".to_string(),
+            authors: vec!["Alice".to_string(), "Bob".to_string()],
+            first_author: Some("Alice".to_string()),
+            year: Some(2024),
+            venue: Some("Venue".to_string()),
+            publisher: Some("Publisher".to_string()),
+            source_provider: "openalex".to_string(),
+            source_confidence: 80,
+            completeness_score: 90,
+            raw_payload_ref: Some("openalex://demo".to_string()),
+        }),
+    };
+
+    let outcome = FixedMetadataOrchestrator::new(primary, supplement)
+        .resolve_metadata(MetadataQuery {
+            normalized_doi: "10.1000/demo".to_string(),
+        })
+        .expect("orchestrated metadata should resolve");
+
+    assert_eq!(outcome.metadata.title, "Primary Title");
+    assert_eq!(outcome.metadata.year, Some(2024));
+    assert_eq!(outcome.metadata.venue.as_deref(), Some("Venue"));
+    assert_eq!(outcome.metadata.publisher.as_deref(), Some("Publisher"));
+    assert_eq!(outcome.metadata.source_provider, "crossref");
+    assert_eq!(outcome.audits.len(), 2);
+}
+
+fn audit(provider_name: &str) -> ProviderAttemptAudit {
+    ProviderAttemptAudit {
+        attempt_id: format!("audit-{provider_name}"),
+        task_id: "task".to_string(),
+        item_id: "item".to_string(),
+        provider_name: provider_name.to_string(),
+        provider_kind: ProviderKind::Metadata,
+        stage: "resolve_metadata".to_string(),
+        request_key: "10.1000/demo".to_string(),
+        http_status: Some(200),
+        result_status: "ok".to_string(),
+        error_code: None,
+        latency_ms: 1,
+        attempt_no: 1,
+        budget_cost: 1,
+        started_at: "2026-04-22T00:00:00Z".to_string(),
+        finished_at: "2026-04-22T00:00:00Z".to_string(),
+    }
+}

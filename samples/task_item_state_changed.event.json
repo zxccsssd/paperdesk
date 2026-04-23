@@ -1,0 +1,10 @@
+{
+  "task_id": "task_20260422_0001",
+  "item_id": "item_001",
+  "seq_no": 1,
+  "previous_state": "pending",
+  "current_state": "resolving_metadata",
+  "occurred_at": "2026-04-22T16:00:00Z",
+  "message": "metadata resolution started"
+}
+

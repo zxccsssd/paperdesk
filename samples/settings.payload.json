@@ -1,0 +1,61 @@
+{
+  "workspace_root": "D:\\paperdesk",
+  "tasks_root": "D:\\paperdesk\\tasks",
+  "db_path": "D:\\paperdesk\\data\\paperdesk.sqlite3",
+  "metadata_concurrency_default": 4,
+  "download_concurrency_default": 2,
+  "metadata_timeout_secs": 15,
+  "download_timeout_secs": 90,
+  "retry_limit_default": 2,
+  "provider_profiles": [
+    {
+      "provider_name": "crossref",
+      "enabled": true,
+      "contact_email": "researcher@example.com",
+      "api_key": null,
+      "base_url": "https://api.crossref.org",
+      "max_concurrency": 2,
+      "min_request_interval_ms": 500,
+      "max_attempts": 2,
+      "base_delay_ms": 200,
+      "max_delay_ms": 2000,
+      "daily_budget": 5000,
+      "user_agent_suffix": "paperdesk/0.1.0"
+    },
+    {
+      "provider_name": "unpaywall",
+      "enabled": true,
+      "contact_email": "researcher@example.com",
+      "api_key": null,
+      "base_url": "https://api.unpaywall.org",
+      "max_concurrency": 2,
+      "min_request_interval_ms": 500,
+      "max_attempts": 2,
+      "base_delay_ms": 200,
+      "max_delay_ms": 2000,
+      "daily_budget": 5000,
+      "user_agent_suffix": "paperdesk/0.1.0"
+    },
+    {
+      "provider_name": "openalex",
+      "enabled": true,
+      "contact_email": null,
+      "api_key": null,
+      "base_url": "https://api.openalex.org",
+      "max_concurrency": 2,
+      "min_request_interval_ms": 500,
+      "max_attempts": 2,
+      "base_delay_ms": 200,
+      "max_delay_ms": 2000,
+      "daily_budget": 5000,
+      "user_agent_suffix": "paperdesk/0.1.0"
+    }
+  ],
+  "llm_provider_config": {
+    "base_url": "http://127.0.0.1:1234/v1",
+    "api_key": null,
+    "model_name": "local-model",
+    "timeout_secs": 30,
+    "enabled": true
+  }
+}
