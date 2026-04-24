@@ -2,8 +2,8 @@ use crate::error::BridgeResult;
 use crate::platform::{open_directory, PathArbiter};
 use crate::state::BridgeState;
 use paperdesk_core::{
-    CreateTaskPayload, CreateTaskResponse, GetTaskItemsResponse, PaperdeskCore, RetryItemsPayload,
-    TaskDetailResponse, TaskFilter, TaskListItem,
+    CreateTaskPayload, CreateTaskResponse, GetTaskItemsResponse, GetTaskProviderAttemptsResponse,
+    PaperdeskCore, RetryItemsPayload, TaskDetailResponse, TaskFilter, TaskListItem,
 };
 use std::path::PathBuf;
 use tauri::State;
@@ -54,6 +54,14 @@ pub fn get_task_items(
 }
 
 #[tauri::command]
+pub fn get_task_provider_attempts(
+    state: State<'_, BridgeState>,
+    task_id: String,
+) -> BridgeResult<GetTaskProviderAttemptsResponse> {
+    run_get_task_provider_attempts(state.facade(), &task_id)
+}
+
+#[tauri::command]
 pub fn open_task_dir(state: State<'_, BridgeState>, task_id: String) -> BridgeResult<String> {
     run_open_task_dir(state.facade(), &task_id)
 }
@@ -94,6 +102,13 @@ pub fn run_get_task_items(
     filter: TaskFilter,
 ) -> BridgeResult<GetTaskItemsResponse> {
     core.get_task_items(task_id, filter)
+}
+
+pub fn run_get_task_provider_attempts(
+    core: &impl PaperdeskCore,
+    task_id: &str,
+) -> BridgeResult<GetTaskProviderAttemptsResponse> {
+    core.get_task_provider_attempts(task_id)
 }
 
 pub fn run_open_task_dir(core: &impl PaperdeskCore, task_id: &str) -> BridgeResult<String> {

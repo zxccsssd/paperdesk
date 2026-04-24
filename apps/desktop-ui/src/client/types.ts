@@ -96,6 +96,21 @@ export interface GetTaskItemsResponse {
   items: TaskItemRecord[];
 }
 
+export interface TaskProviderAttemptView {
+  item_id: string;
+  provider_name: string;
+  stage: string;
+  result_status: string;
+  error_code: string | null;
+  latency_ms: number;
+  created_at: string;
+}
+
+export interface GetTaskProviderAttemptsResponse {
+  task_id: string;
+  attempts: TaskProviderAttemptView[];
+}
+
 export interface RetryPolicyDraft {
   max_attempts: number;
 }
@@ -252,6 +267,7 @@ export interface PaperdeskClient {
   listTasks(): Promise<TaskListItem[]>;
   getTaskDetail(taskId: string): Promise<TaskDetailResponse>;
   getTaskItems(taskId: string, filter: TaskFilter): Promise<GetTaskItemsResponse>;
+  getTaskProviderAttempts(taskId: string): Promise<GetTaskProviderAttemptsResponse>;
   openTaskDir(taskId: string): Promise<string>;
   getSettings(): Promise<SettingsResponse>;
   saveSettings(payload: SettingsPayload): Promise<SettingsResponse>;

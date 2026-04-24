@@ -2,16 +2,16 @@ use app_bridge_tauri::commands::settings::{
     run_get_settings, run_save_settings, run_test_llm_provider,
 };
 use app_bridge_tauri::commands::tasks::{
-    run_create_task, run_get_task_detail, run_get_task_items, run_list_tasks, run_retry_items,
-    run_start_task, run_stop_task,
+    run_create_task, run_get_task_detail, run_get_task_items, run_get_task_provider_attempts,
+    run_list_tasks, run_retry_items, run_start_task, run_stop_task,
 };
 use app_bridge_tauri::platform::PathArbiter;
 use paperdesk_core::{
     ContractError, CoreFacade, CreateTaskPayload, CreateTaskResponse, GetTaskItemsResponse,
-    HealthCheckResult, RetryItemsPayload, SettingsPayload, SettingsResponse,
-    TaskApplicationService, TaskDetailResponse, TaskFilter, TaskItemRecord, TaskListItem,
-    TaskRecord, TaskRuntimeConfig, TaskStatus, TaskSummarySnapshot, TestLlmProviderPayload,
-    TestLlmProviderResponse,
+    GetTaskProviderAttemptsResponse, HealthCheckResult, RetryItemsPayload, SettingsPayload,
+    SettingsResponse, TaskApplicationService, TaskDetailResponse, TaskFilter, TaskItemRecord,
+    TaskListItem, TaskProviderAttemptView, TaskRecord, TaskRuntimeConfig, TaskStatus,
+    TaskSummarySnapshot, TestLlmProviderPayload, TestLlmProviderResponse,
 };
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -108,6 +108,24 @@ impl TaskApplicationService for MockTaskService {
         Ok(GetTaskItemsResponse {
             task_id: task_id.to_string(),
             items: Vec::new(),
+        })
+    }
+
+    fn get_task_provider_attempts(
+        &self,
+        task_id: &str,
+    ) -> Result<GetTaskProviderAttemptsResponse, ContractError> {
+        Ok(GetTaskProviderAttemptsResponse {
+            task_id: task_id.to_string(),
+            attempts: vec![TaskProviderAttemptView {
+                item_id: "item_001".to_string(),
+                provider_name: "crossref".to_string(),
+                stage: "resolve_metadata".to_string(),
+                result_status: "ok".to_string(),
+                error_code: None,
+                latency_ms: 12,
+                created_at: "2026-04-22T00:00:00Z".to_string(),
+            }],
         })
     }
 }
@@ -217,6 +235,9 @@ fn command_shell_routes_to_mock_core() {
         },
     )
     .expect("items should load");
+    let attempts = run_get_task_provider_attempts(&facade, "task_mock_001")
+        .expect("provider attempts should load");
+    assert_eq!(attempts.attempts.len(), 1);
 }
 
 #[test]

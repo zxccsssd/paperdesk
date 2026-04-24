@@ -5,6 +5,7 @@ import {
   CreateTaskPayload,
   CreateTaskResponse,
   GetTaskItemsResponse,
+  GetTaskProviderAttemptsResponse,
   PaperdeskClient,
   PaperdeskEvent,
   RetryItemsPayload,
@@ -60,6 +61,9 @@ export function createTauriClient(): PaperdeskClient {
       filter: TaskFilter,
     ): Promise<GetTaskItemsResponse> {
       return invoke("get_task_items", { taskId, filter });
+    },
+    getTaskProviderAttempts(taskId: string): Promise<GetTaskProviderAttemptsResponse> {
+      return invoke("get_task_provider_attempts", { taskId });
     },
     openTaskDir(taskId: string): Promise<string> {
       return invoke("open_task_dir", { taskId });

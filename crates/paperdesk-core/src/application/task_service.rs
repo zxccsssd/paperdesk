@@ -6,17 +6,16 @@ use crate::input_parser::{
 use crate::state_machine::ItemStateMachine;
 use crate::storage::paths::{format_item_id, format_item_seq, TaskPaths};
 use crate::storage::repository::{
-    PersistedTaskBundle, SettingsRepository, TaskBundleRepository, TaskRepository,
-    MIRROR_STATE_READY,
+    PersistedTaskBundle, TaskBundleRepository, TaskRepository, MIRROR_STATE_READY,
 };
 use crate::storage::writer::{FixedDualWriteCoordinator, TaskWriteBundle};
 use crate::summary::SummaryAggregator;
 use crate::task_engine::{build_task_write_bundle, ExecuteTaskRequest, TaskControl};
 use crate::{
     ContractError, CreateTaskPayload, CreateTaskResponse, FailureCode, FailureStage,
-    GetTaskItemsResponse, ItemState, SettingsResponse, TaskApplicationService, TaskDetailResponse,
-    TaskFilter, TaskItemRecord, TaskLogBatchEvent, TaskLogEntry, TaskRecord, TaskRuntimeConfig,
-    TaskStatus,
+    GetTaskItemsResponse, GetTaskProviderAttemptsResponse, ItemState, TaskApplicationService,
+    TaskDetailResponse, TaskFilter, TaskItemRecord, TaskLogBatchEvent, TaskLogEntry, TaskRecord,
+    TaskRuntimeConfig, TaskStatus,
 };
 use std::fs;
 use std::path::Path;
@@ -242,6 +241,15 @@ impl TaskApplicationService for RuntimeTaskApplicationService {
         filter: TaskFilter,
     ) -> Result<GetTaskItemsResponse, ContractError> {
         self.runtime.repository().get_task_items(task_id, &filter)
+    }
+
+    fn get_task_provider_attempts(
+        &self,
+        task_id: &str,
+    ) -> Result<GetTaskProviderAttemptsResponse, ContractError> {
+        self.runtime
+            .repository()
+            .get_task_provider_attempts(task_id)
     }
 }
 

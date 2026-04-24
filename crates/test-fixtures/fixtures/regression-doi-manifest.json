@@ -1,0 +1,44 @@
+{
+  "manifest_version": 1,
+  "cases": [
+    {
+      "doi": "10.1371/journal.pone.0000308",
+      "scenario_tag": "success",
+      "expected": "completed",
+      "assertions": {
+        "state": "completed",
+        "failure_stage": null,
+        "failure_code": null,
+        "retryable": null,
+        "retry_count": null,
+        "provider_attempts_min_count": null
+      }
+    },
+    {
+      "doi": "10.1145/3613904.3642596",
+      "scenario_tag": "permission_restricted_retryable_failure",
+      "expected": "retryable_failure",
+      "assertions": {
+        "state": null,
+        "failure_stage": "pdf_download",
+        "failure_code": "pdf_forbidden",
+        "retryable": true,
+        "retry_count": null,
+        "provider_attempts_min_count": null
+      }
+    },
+    {
+      "doi": "10.48550/arXiv.1909.12754",
+      "scenario_tag": "metadata_terminal_failure",
+      "expected": "failed_metadata_not_found",
+      "assertions": {
+        "state": "failed",
+        "failure_stage": "metadata_resolution",
+        "failure_code": "metadata_not_found",
+        "retryable": null,
+        "retry_count": 0,
+        "provider_attempts_min_count": 2
+      }
+    }
+  ]
+}

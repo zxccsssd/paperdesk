@@ -2175,7 +2175,7 @@ dependencies = [
 
 [[package]]
 name = "paperdesk-desktop"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "app-bridge-tauri",
  "tauri",
@@ -3615,6 +3615,8 @@ version = "0.1.0"
 dependencies = [
  "paperdesk-core",
  "provider-http",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -23,6 +23,7 @@ pub fn configure<R: Runtime>(builder: Builder<R>, workspace_root: PathBuf) -> Bu
             tasks::list_tasks,
             tasks::get_task_detail,
             tasks::get_task_items,
+            tasks::get_task_provider_attempts,
             tasks::open_task_dir,
         ])
 }

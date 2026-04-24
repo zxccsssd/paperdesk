@@ -3,6 +3,7 @@ import {
   CreateTaskPayload,
   CreateTaskResponse,
   GetTaskItemsResponse,
+  GetTaskProviderAttemptsResponse,
   PaperdeskClient,
   PaperdeskEvent,
   RetryItemsPayload,
@@ -220,6 +221,15 @@ export function createMockClient(): PaperdeskClient {
       return {
         task_id: taskId,
         items: clone(findItems(taskId, filter)),
+      };
+    },
+
+    async getTaskProviderAttempts(
+      taskId: string,
+    ): Promise<GetTaskProviderAttemptsResponse> {
+      return {
+        task_id: taskId,
+        attempts: [],
       };
     },
 

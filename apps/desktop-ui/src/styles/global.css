@@ -236,6 +236,16 @@ textarea {
   color: var(--danger);
 }
 
+.status-failure-retryable {
+  background: rgba(198, 132, 27, 0.18);
+  color: var(--warning);
+}
+
+.status-failure-terminal {
+  background: rgba(182, 66, 66, 0.18);
+  color: var(--danger);
+}
+
 .status-log {
   background: rgba(29, 36, 48, 0.12);
   color: var(--ink-main);
@@ -318,6 +328,66 @@ textarea {
   border-bottom: 1px solid var(--line-soft);
   text-align: left;
   vertical-align: top;
+}
+
+.diagnostic-row-terminal-metadata td {
+  background: rgba(182, 66, 66, 0.06);
+}
+
+.diagnostic-cell {
+  display: grid;
+  gap: 6px;
+}
+
+.diagnostic-note {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.attempt-summary {
+  display: grid;
+  gap: 10px;
+  min-width: 260px;
+}
+
+.attempt-summary-compact {
+  min-width: 220px;
+}
+
+.attempt-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+.attempt-list {
+  display: grid;
+  gap: 8px;
+}
+
+.attempt-list-item {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(29, 36, 48, 0.08);
+  background: rgba(29, 36, 48, 0.04);
+}
+
+.attempt-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.attempt-line-muted {
+  color: var(--ink-muted);
+  font-size: 0.82rem;
 }
 
 .log-list {

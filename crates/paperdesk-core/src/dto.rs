@@ -58,6 +58,23 @@ pub struct GetTaskItemsResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskProviderAttemptView {
+    pub item_id: String,
+    pub provider_name: String,
+    pub stage: String,
+    pub result_status: String,
+    pub error_code: Option<crate::FailureCode>,
+    pub latency_ms: u64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GetTaskProviderAttemptsResponse {
+    pub task_id: String,
+    pub attempts: Vec<TaskProviderAttemptView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SettingsPayload {
     pub workspace_root: String,
     pub tasks_root: String,

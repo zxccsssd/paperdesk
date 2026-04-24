@@ -1,7 +1,7 @@
 use crate::{
     ContractError, CreateTaskPayload, CreateTaskResponse, FailureCode, FailureStage,
-    GetTaskItemsResponse, SettingsPayload, SettingsResponse, TaskDetailResponse, TaskFilter,
-    TaskListItem, TestLlmProviderPayload, TestLlmProviderResponse,
+    GetTaskItemsResponse, GetTaskProviderAttemptsResponse, SettingsPayload, SettingsResponse,
+    TaskDetailResponse, TaskFilter, TaskListItem, TestLlmProviderPayload, TestLlmProviderResponse,
 };
 use std::sync::Arc;
 
@@ -17,6 +17,10 @@ pub trait PaperdeskCore {
         task_id: &str,
         filter: TaskFilter,
     ) -> Result<GetTaskItemsResponse, ContractError>;
+    fn get_task_provider_attempts(
+        &self,
+        task_id: &str,
+    ) -> Result<GetTaskProviderAttemptsResponse, ContractError>;
     fn get_settings(&self) -> Result<SettingsResponse, ContractError>;
     fn save_settings(&self, payload: SettingsPayload) -> Result<SettingsResponse, ContractError>;
     fn test_llm_provider(
@@ -37,6 +41,10 @@ pub trait TaskApplicationService: Send + Sync {
         task_id: &str,
         filter: TaskFilter,
     ) -> Result<GetTaskItemsResponse, ContractError>;
+    fn get_task_provider_attempts(
+        &self,
+        task_id: &str,
+    ) -> Result<GetTaskProviderAttemptsResponse, ContractError>;
 }
 
 pub trait SettingsApplicationService: Send + Sync {
@@ -119,6 +127,13 @@ impl PaperdeskCore for CoreFacade {
         self.task_service.get_task_items(task_id, filter)
     }
 
+    fn get_task_provider_attempts(
+        &self,
+        task_id: &str,
+    ) -> Result<GetTaskProviderAttemptsResponse, ContractError> {
+        self.task_service.get_task_provider_attempts(task_id)
+    }
+
     fn get_settings(&self) -> Result<SettingsResponse, ContractError> {
         self.settings_service.get_settings()
     }
@@ -172,6 +187,13 @@ impl TaskApplicationService for NoopTaskApplicationService {
         _filter: TaskFilter,
     ) -> Result<GetTaskItemsResponse, ContractError> {
         Err(m1_placeholder_error("get_task_items"))
+    }
+
+    fn get_task_provider_attempts(
+        &self,
+        _task_id: &str,
+    ) -> Result<GetTaskProviderAttemptsResponse, ContractError> {
+        Err(m1_placeholder_error("get_task_provider_attempts"))
     }
 }
 

@@ -4,8 +4,9 @@ use super::{
 };
 use crate::storage::schema::migrations;
 use crate::{
-    AppSettings, ContractError, FailureCode, FailureStage, GetTaskItemsResponse, ItemState,
-    ProviderAttemptAudit, TaskDetailResponse, TaskFilter, TaskItemRecord, TaskListItem, TaskRecord,
+    AppSettings, ContractError, FailureCode, FailureStage, GetTaskItemsResponse,
+    GetTaskProviderAttemptsResponse, ItemState, ProviderAttemptAudit, TaskDetailResponse,
+    TaskFilter, TaskItemRecord, TaskListItem, TaskProviderAttemptView, TaskRecord,
 };
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 use serde::de::DeserializeOwned;
@@ -364,6 +365,38 @@ impl TaskRepository for SqliteRepository {
         })
     }
 
+    fn get_task_provider_attempts(
+        &self,
+        task_id: &str,
+    ) -> Result<GetTaskProviderAttemptsResponse, ContractError> {
+        self.get_task(task_id)?.ok_or_else(|| {
+            ContractError::new(
+                FailureCode::InternalError,
+                FailureStage::Unknown,
+                format!("task `{task_id}` was not found"),
+            )
+        })?;
+
+        let conn = self.open_connection()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT item_id, provider_name, stage, result_status, error_code, latency_ms, started_at
+                 FROM provider_attempts
+                 WHERE task_id = ?1
+                 ORDER BY started_at ASC, attempt_id ASC",
+            )
+            .map_err(sql_error)?;
+        let attempts = collect_rows(
+            stmt.query_map(params![task_id], map_provider_attempt_view_row)
+                .map_err(sql_error)?,
+        )?;
+
+        Ok(GetTaskProviderAttemptsResponse {
+            task_id: task_id.to_string(),
+            attempts,
+        })
+    }
+
     fn update_task(&self, task: &TaskRecord) -> Result<(), ContractError> {
         let existing = self.load_task_bundle(&task.task_id)?;
         let mut bundle = existing.unwrap_or(PersistedTaskBundle {
@@ -627,6 +660,19 @@ fn map_event_row(row: &Row<'_>) -> rusqlite::Result<TaskEventEnvelope> {
         event_name: row.get(2)?,
         payload_json: row.get(3)?,
         occurred_at: row.get(4)?,
+    })
+}
+
+fn map_provider_attempt_view_row(row: &Row<'_>) -> rusqlite::Result<TaskProviderAttemptView> {
+    Ok(TaskProviderAttemptView {
+        item_id: row.get(0)?,
+        provider_name: row.get(1)?,
+        stage: row.get(2)?,
+        result_status: row.get(3)?,
+        error_code: option_enum_from_db(row.get::<_, Option<String>>(4)?)
+            .map_err(to_sql_conversion_err)?,
+        latency_ms: row.get(5)?,
+        created_at: row.get(6)?,
     })
 }
 

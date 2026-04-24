@@ -2,7 +2,7 @@
 name = "paperdesk-desktop"
 edition = "2021"
 license = "MIT"
-version = "1.0.2"
+version = "1.0.3"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

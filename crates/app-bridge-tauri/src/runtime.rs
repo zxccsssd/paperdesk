@@ -11,7 +11,7 @@ use paperdesk_core::task_engine::{
 };
 use paperdesk_core::{
     AppSettings, ContractError, FailureCode, FailureStage, HealthCheckResult, HttpRequest,
-    LlmProviderConfig, ProviderDiagnosticsService,
+    LlmProviderConfig,
 };
 use provider_http::{
     CrossrefMetadataProvider, HttpPdfDownloader, OpenAlexMetadataProvider, OpenAlexOALocator,

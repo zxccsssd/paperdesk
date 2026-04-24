@@ -1,8 +1,8 @@
 mod sqlite;
 
 use crate::{
-    AppSettings, ContractError, GetTaskItemsResponse, ProviderAttemptAudit, TaskDetailResponse,
-    TaskFilter, TaskItemRecord, TaskListItem, TaskRecord,
+    AppSettings, ContractError, GetTaskItemsResponse, GetTaskProviderAttemptsResponse,
+    ProviderAttemptAudit, TaskDetailResponse, TaskFilter, TaskItemRecord, TaskListItem, TaskRecord,
 };
 
 pub use sqlite::*;
@@ -46,6 +46,11 @@ pub trait TaskRepository: Send + Sync {
         task_id: &str,
         filter: &TaskFilter,
     ) -> Result<GetTaskItemsResponse, ContractError>;
+
+    fn get_task_provider_attempts(
+        &self,
+        task_id: &str,
+    ) -> Result<GetTaskProviderAttemptsResponse, ContractError>;
 
     fn update_task(&self, task: &TaskRecord) -> Result<(), ContractError>;
 
