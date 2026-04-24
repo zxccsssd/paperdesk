@@ -79,7 +79,11 @@ impl AppRuntime {
         let workspace_root = workspace_root.into();
         repository.migrate_to_latest()?;
         let settings = match repository.load_settings()? {
-            Some(settings) => settings,
+            Some(settings) => {
+                let settings = ensure_required_provider_profiles(&settings);
+                repository.save_settings(&settings)?;
+                settings
+            }
             None => {
                 let settings = default_app_settings(&workspace_root);
                 repository.save_settings(&settings)?;
@@ -134,6 +138,7 @@ impl AppRuntime {
         Ok(self
             .repository
             .load_settings()?
+            .map(|settings| ensure_required_provider_profiles(&settings))
             .unwrap_or_else(|| default_app_settings(&self.workspace_root)))
     }
 
@@ -193,19 +198,7 @@ pub fn default_app_settings(workspace_root: &Path) -> AppSettings {
         metadata_timeout_secs: 15,
         download_timeout_secs: 90,
         retry_limit_default: 2,
-        provider_profiles: vec![
-            default_provider_profile(
-                "crossref",
-                "https://api.crossref.org",
-                Some("researcher@example.com"),
-            ),
-            default_provider_profile(
-                "unpaywall",
-                "https://api.unpaywall.org",
-                Some("researcher@example.com"),
-            ),
-            default_provider_profile("openalex", "https://api.openalex.org", None),
-        ],
+        provider_profiles: default_provider_profiles(),
         llm_provider_config: LlmProviderConfig {
             base_url: "http://127.0.0.1:1234/v1".to_string(),
             api_key: None,
@@ -216,19 +209,64 @@ pub fn default_app_settings(workspace_root: &Path) -> AppSettings {
     }
 }
 
+pub fn default_provider_profiles() -> Vec<ProviderProfile> {
+    vec![
+        default_provider_profile(
+            "crossref",
+            "https://api.crossref.org",
+            Some("researcher@example.com"),
+        ),
+        default_provider_profile(
+            "unpaywall",
+            "https://api.unpaywall.org",
+            Some("researcher@example.com"),
+        ),
+        default_provider_profile("openalex", "https://api.openalex.org", None),
+        default_provider_profile(
+            "arxiv",
+            "https://export.arxiv.org/api",
+            Some("researcher@example.com"),
+        ),
+    ]
+}
+
+pub fn ensure_required_provider_profiles(settings: &AppSettings) -> AppSettings {
+    let mut merged = settings.clone();
+
+    for default_profile in default_provider_profiles() {
+        let exists = merged.provider_profiles.iter().any(|profile| {
+            profile
+                .provider_name
+                .trim()
+                .eq_ignore_ascii_case(default_profile.provider_name.trim())
+        });
+        if !exists {
+            merged.provider_profiles.push(default_profile);
+        }
+    }
+
+    merged
+}
+
 fn default_provider_profile(
     provider_name: &str,
     base_url: &str,
     contact_email: Option<&str>,
 ) -> ProviderProfile {
+    let provider_key = provider_name.trim().to_ascii_lowercase();
+    let (max_concurrency, min_request_interval_ms) = match provider_key.as_str() {
+        "arxiv" => (1, 3_000),
+        _ => (2, 500),
+    };
+
     ProviderProfile {
         provider_name: provider_name.to_string(),
         enabled: true,
         contact_email: contact_email.map(str::to_string),
         api_key: None,
         base_url: base_url.to_string(),
-        max_concurrency: 2,
-        min_request_interval_ms: 500,
+        max_concurrency,
+        min_request_interval_ms,
         retry_policy: default_retry_policy(provider_name),
         backoff_policy: default_backoff_policy(),
         daily_budget: Some(5_000),

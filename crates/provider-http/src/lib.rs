@@ -1,3 +1,5 @@
+pub mod arxiv_metadata;
+pub mod arxiv_oa;
 pub mod common;
 pub mod crossref;
 pub mod downloader;
@@ -7,6 +9,8 @@ pub mod openalex_oa;
 pub mod transport;
 pub mod unpaywall;
 
+pub use arxiv_metadata::ArxivMetadataProvider;
+pub use arxiv_oa::ArxivOALocator;
 pub use crossref::CrossrefMetadataProvider;
 pub use downloader::HttpPdfDownloader;
 pub use openalex_metadata::OpenAlexMetadataProvider;

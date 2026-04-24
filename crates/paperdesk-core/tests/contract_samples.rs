@@ -36,5 +36,5 @@ fn task_detail_response_sample_matches_dto() {
 fn settings_payload_sample_matches_dto() {
     let raw = include_str!("../../../samples/settings.payload.json");
     let parsed: SettingsPayload = serde_json::from_str(raw).expect("valid settings payload");
-    assert_eq!(parsed.provider_profiles.len(), 3);
+    assert_eq!(parsed.provider_profiles.len(), 4);
 }

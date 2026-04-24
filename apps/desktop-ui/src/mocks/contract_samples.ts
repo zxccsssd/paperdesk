@@ -109,6 +109,31 @@ export const sampleSettings: AppSettings = {
       daily_budget: 5000,
       user_agent_suffix: "paperdesk/0.1.0",
     },
+    {
+      provider_name: "arxiv",
+      enabled: true,
+      contact_email: "researcher@example.com",
+      api_key: null,
+      base_url: "https://export.arxiv.org/api",
+      max_concurrency: 1,
+      min_request_interval_ms: 3000,
+      retry_policy: {
+        max_attempts: 2,
+        retryable_status_codes: [408, 409, 425, 429, 500, 502, 503, 504],
+        retryable_error_kinds: [
+          "download_interrupted",
+          "internal_error",
+          "mirror_write_failed",
+        ],
+      },
+      backoff_policy: {
+        strategy: "exponential_jitter",
+        base_delay_ms: 200,
+        max_delay_ms: 2000,
+      },
+      daily_budget: 5000,
+      user_agent_suffix: "paperdesk/0.1.0",
+    },
   ],
   llm_provider_config: {
     base_url: "http://127.0.0.1:1234/v1",

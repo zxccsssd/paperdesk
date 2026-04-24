@@ -57,3 +57,24 @@ fn parser_rejects_csv_without_doi_column() {
     assert_eq!(error.code, FailureCode::InvalidInputFormat);
     assert_eq!(error.stage, FailureStage::InputParsing);
 }
+
+#[test]
+fn parser_normalizes_arxiv_doi_case_and_preserves_supported_version_suffix() {
+    let parser = InputParser;
+    let parsed = parser
+        .parse(&make_payload(
+            "multiline_text",
+            vec![
+                "10.48550/arXiv.1909.12754",
+                "https://doi.org/10.48550/arXiv.1909.12754v2",
+            ],
+        ))
+        .expect("supported arXiv DOI forms should normalize cleanly");
+
+    assert_eq!(parsed.items.len(), 2);
+    assert_eq!(parsed.items[0].normalized_doi, "10.48550/arxiv.1909.12754");
+    assert_eq!(
+        parsed.items[1].normalized_doi,
+        "10.48550/arxiv.1909.12754v2"
+    );
+}

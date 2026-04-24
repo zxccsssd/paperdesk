@@ -312,6 +312,10 @@ where
                     "resolve_metadata",
                 ));
                 artifact.metadata_json = Some(metadata_json(&outcome.metadata));
+                merge_json(
+                    &mut artifact.source_json,
+                    &json!({ "metadata_source": metadata_source_json(&outcome.metadata) }),
+                );
                 outcome
             }
             Err(failure) => {
@@ -364,7 +368,7 @@ where
                     "search_oa",
                 ));
                 handle_oa_failure(request, item, event_bus, &failure.error);
-                artifact.source_json = Some(source_json(None, None, None));
+                merge_json(&mut artifact.source_json, &source_json(None, None, None));
                 return ItemExecutionOutcome {
                     audits,
                     dedupe: noop_dedupe_decision(),
@@ -405,7 +409,10 @@ where
                 &request.task_id,
                 build_log_entry("search_oa", "no OA candidate returned", &request.updated_at),
             );
-            artifact.source_json = Some(source_json(Some(&oa_outcome.candidates), None, None));
+            merge_json(
+                &mut artifact.source_json,
+                &source_json(Some(&oa_outcome.candidates), None, None),
+            );
             return ItemExecutionOutcome {
                 audits,
                 dedupe: noop_dedupe_decision(),
@@ -414,11 +421,14 @@ where
         }
 
         let selected_candidate = oa_outcome.candidates[0].clone();
-        artifact.source_json = Some(source_json(
-            Some(&oa_outcome.candidates),
-            Some(&selected_candidate),
-            None,
-        ));
+        merge_json(
+            &mut artifact.source_json,
+            &source_json(
+                Some(&oa_outcome.candidates),
+                Some(&selected_candidate),
+                None,
+            ),
+        );
 
         let downloading = ItemStateMachine::transition(
             item,
@@ -898,6 +908,20 @@ fn source_json(
             "metadata_merged": outcome.decision.metadata_merged,
             "pdf_reused": outcome.decision.pdf_reused,
         })),
+    })
+}
+
+fn metadata_source_json(metadata: &ResolvedMetadata) -> Value {
+    let arxiv_id = metadata
+        .raw_payload_ref
+        .as_deref()
+        .and_then(|raw| raw.strip_prefix("arxiv://id/"));
+
+    json!({
+        "provider": metadata.source_provider.clone(),
+        "raw_payload_ref": metadata.raw_payload_ref.clone(),
+        "resolved_doi": metadata.doi.clone(),
+        "arxiv_id": arxiv_id,
     })
 }
 

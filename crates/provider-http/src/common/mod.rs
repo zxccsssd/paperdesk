@@ -124,6 +124,46 @@ pub fn metadata_completeness_score(
     score
 }
 
+pub fn is_supported_arxiv_doi(normalized_doi: &str) -> bool {
+    extract_arxiv_id_from_doi(normalized_doi).is_some()
+}
+
+pub fn extract_arxiv_id_from_doi(normalized_doi: &str) -> Option<String> {
+    const ARXIV_DOI_PREFIX: &str = "10.48550/arxiv.";
+
+    let arxiv_id = normalized_doi.strip_prefix(ARXIV_DOI_PREFIX)?;
+    if is_supported_arxiv_id(arxiv_id) {
+        Some(arxiv_id.to_string())
+    } else {
+        None
+    }
+}
+
+fn is_supported_arxiv_id(arxiv_id: &str) -> bool {
+    let Some((year_month, sequence_and_version)) = arxiv_id.split_once('.') else {
+        return false;
+    };
+    if year_month.len() != 4 || !year_month.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+
+    let (sequence, version) = match sequence_and_version.split_once('v') {
+        Some((sequence, version)) => (sequence, Some(version)),
+        None => (sequence_and_version, None),
+    };
+
+    if !(sequence.len() == 4 || sequence.len() == 5)
+        || !sequence.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return false;
+    }
+
+    match version {
+        Some(version) => !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_digit()),
+        None => true,
+    }
+}
+
 pub fn decode_base64(input: &str, stage: FailureStage) -> Result<Vec<u8>, ContractError> {
     let mut output = Vec::with_capacity(input.len() * 3 / 4);
     let mut quartet = [0_u8; 4];

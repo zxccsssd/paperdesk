@@ -1,4 +1,4 @@
-use paperdesk_core::metadata_service::FixedMetadataOrchestrator;
+use paperdesk_core::metadata_service::{ConditionalMetadataFallback, FixedMetadataOrchestrator};
 use paperdesk_core::{
     ContractError, FailureCode, FailureStage, MetadataQuery, MetadataResolutionOutcome,
     MetadataResolver, ProviderAttemptAudit, ProviderFailure, ProviderKind, ResolvedMetadata,
@@ -158,6 +158,64 @@ fn metadata_orchestrator_returns_terminal_not_found_after_all_providers_miss() {
     assert_eq!(failure.audits.len(), 2);
     assert_eq!(failure.audits[0].provider_name, "crossref");
     assert_eq!(failure.audits[1].provider_name, "openalex");
+}
+
+#[test]
+fn conditional_metadata_fallback_only_uses_arxiv_for_supported_doi() {
+    let primary = StubResolver {
+        provider_name: "openalex",
+        failure: Some(ContractError::new(
+            FailureCode::MetadataNotFound,
+            FailureStage::MetadataResolution,
+            "openalex returned no work result",
+        )),
+        metadata: None,
+    };
+    let fallback = StubResolver {
+        provider_name: "arxiv",
+        failure: None,
+        metadata: Some(ResolvedMetadata {
+            doi: "10.48550/arxiv.1909.12754".to_string(),
+            title: "Arxiv Title".to_string(),
+            authors: vec!["Alice".to_string()],
+            first_author: Some("Alice".to_string()),
+            year: Some(2019),
+            venue: Some("arXiv".to_string()),
+            publisher: None,
+            source_provider: "arxiv".to_string(),
+            source_confidence: 90,
+            completeness_score: 85,
+            raw_payload_ref: Some("arxiv://id/1909.12754".to_string()),
+        }),
+    };
+
+    let supported = ConditionalMetadataFallback::new(
+        primary.clone(),
+        fallback.clone(),
+        |query: &MetadataQuery| query.normalized_doi.starts_with("10.48550/arxiv."),
+    )
+    .resolve_metadata(MetadataQuery {
+        normalized_doi: "10.48550/arxiv.1909.12754".to_string(),
+    })
+    .expect("supported arxiv DOI should use fallback");
+
+    assert_eq!(supported.metadata.source_provider, "arxiv");
+    assert_eq!(supported.audits.len(), 2);
+    assert_eq!(supported.audits[0].provider_name, "openalex");
+    assert_eq!(supported.audits[1].provider_name, "arxiv");
+
+    let unsupported =
+        ConditionalMetadataFallback::new(primary, fallback, |query: &MetadataQuery| {
+            query.normalized_doi.starts_with("10.48550/arxiv.")
+        })
+        .resolve_metadata(MetadataQuery {
+            normalized_doi: "10.1000/demo".to_string(),
+        })
+        .expect_err("ordinary DOI should not invoke arxiv fallback");
+
+    assert_eq!(unsupported.error.code, FailureCode::MetadataNotFound);
+    assert_eq!(unsupported.audits.len(), 1);
+    assert_eq!(unsupported.audits[0].provider_name, "openalex");
 }
 
 fn success_audit(provider_name: &str) -> ProviderAttemptAudit {

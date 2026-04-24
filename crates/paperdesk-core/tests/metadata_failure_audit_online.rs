@@ -34,8 +34,8 @@ impl PdfDownloadService for NeverDownload {
 
 #[test]
 #[ignore = "requires public provider APIs"]
-fn arxiv_doi_stays_failed_and_openalex_attempt_is_not_found() {
-    let doi = "10.48550/arxiv.1909.12754";
+fn synthetic_metadata_not_found_doi_stays_failed_and_openalex_attempt_is_not_found() {
+    let doi = "10.9999/paperdesk.metadata-not-found.v110";
     let contact_email = std::env::var("PAPERDESK_CONTACT_EMAIL")
         .unwrap_or_else(|_| "researcher@example.com".to_string());
 

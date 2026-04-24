@@ -69,6 +69,14 @@ fn m6_first_start_initializes_workspace_and_persists_default_settings() {
         expected_tasks_root.as_path()
     );
     assert_eq!(Path::new(&settings.db_path), expected_db_path.as_path());
+    let arxiv = settings
+        .provider_profiles
+        .iter()
+        .find(|profile| profile.provider_name == "arxiv")
+        .expect("default settings should include the arxiv provider profile");
+    assert!(arxiv.enabled);
+    assert_eq!(arxiv.max_concurrency, 1);
+    assert_eq!(arxiv.min_request_interval_ms, 3_000);
 }
 
 #[test]
@@ -102,6 +110,14 @@ fn m6_second_start_keeps_existing_settings_and_creates_configured_dirs() {
         loaded.provider_profiles[0].contact_email.as_deref(),
         Some("m6@example.com")
     );
+    let arxiv = loaded
+        .provider_profiles
+        .iter()
+        .find(|profile| profile.provider_name == "arxiv")
+        .expect("legacy settings should be backfilled with arxiv");
+    assert!(arxiv.enabled);
+    assert_eq!(arxiv.max_concurrency, 1);
+    assert_eq!(arxiv.min_request_interval_ms, 3_000);
     assert_eq!(Path::new(&loaded.tasks_root), custom_tasks_root.as_path());
     assert!(custom_tasks_root.is_dir());
     assert!(custom_db_path.parent().expect("db parent").is_dir());

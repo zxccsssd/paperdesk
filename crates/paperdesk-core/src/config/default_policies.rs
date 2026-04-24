@@ -2,7 +2,9 @@ use crate::{BackoffPolicy, RetryBackoffStrategy, RetryPolicy};
 
 pub fn default_retry_policy(provider_name: &str) -> RetryPolicy {
     let retryable_status_codes = match provider_name.trim().to_ascii_lowercase().as_str() {
-        "crossref" | "openalex" | "unpaywall" => vec![408, 409, 425, 429, 500, 502, 503, 504],
+        "crossref" | "openalex" | "unpaywall" | "arxiv" => {
+            vec![408, 409, 425, 429, 500, 502, 503, 504]
+        }
         _ => vec![408, 425, 429, 500, 502, 503, 504],
     };
 

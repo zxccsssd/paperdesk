@@ -1,7 +1,7 @@
 use paperdesk_core::application::{fixed_repository_db_path, AppRuntime, TaskExecutor};
 use paperdesk_core::config::provider_profile;
-use paperdesk_core::metadata_service::FixedMetadataOrchestrator;
-use paperdesk_core::oa_locator_service::FixedOALocator;
+use paperdesk_core::metadata_service::{ConditionalMetadataFallback, FixedMetadataOrchestrator};
+use paperdesk_core::oa_locator_service::{ConditionalPrimaryOALocator, FixedOALocator};
 use paperdesk_core::provider_traits::{
     HttpTransport, LlmInvokeRequest, LlmInvokeResponse, LlmProvider,
 };
@@ -14,6 +14,7 @@ use paperdesk_core::{
     LlmProviderConfig,
 };
 use provider_http::{
+    common::is_supported_arxiv_doi, ArxivMetadataProvider, ArxivOALocator,
     CrossrefMetadataProvider, HttpPdfDownloader, OpenAlexMetadataProvider, OpenAlexOALocator,
     ShellHttpTransport, UnpaywallOALocator,
 };
@@ -33,13 +34,23 @@ impl TaskExecutor for RealTaskExecutor {
         request: ExecuteTaskRequest,
     ) -> Result<(TaskExecutionReport, TaskExecutionArtifacts), ContractError> {
         let transport = ShellHttpTransport;
-        let metadata = FixedMetadataOrchestrator::new(
+        let metadata_primary = FixedMetadataOrchestrator::new(
             CrossrefMetadataProvider::new(transport, provider_profile(&settings, "crossref")?),
             OpenAlexMetadataProvider::new(transport, provider_profile(&settings, "openalex")?),
         );
-        let oa_locator = FixedOALocator::new(
+        let metadata = ConditionalMetadataFallback::new(
+            metadata_primary,
+            ArxivMetadataProvider::new(transport, provider_profile(&settings, "arxiv")?),
+            |query: &paperdesk_core::MetadataQuery| is_supported_arxiv_doi(&query.normalized_doi),
+        );
+        let oa_fallback = FixedOALocator::new(
             UnpaywallOALocator::new(transport, provider_profile(&settings, "unpaywall")?),
             OpenAlexOALocator::new(transport, provider_profile(&settings, "openalex")?),
+        );
+        let oa_locator = ConditionalPrimaryOALocator::new(
+            ArxivOALocator::new(provider_profile(&settings, "arxiv")?),
+            oa_fallback,
+            |query: &paperdesk_core::OALocateQuery| is_supported_arxiv_doi(&query.normalized_doi),
         );
         let downloader =
             HttpPdfDownloader::new(transport, provider_profile(&settings, "openalex")?);

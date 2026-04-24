@@ -9,6 +9,8 @@ use paperdesk_core::{
     ProviderAttemptAudit, ProviderFailure, ProviderKind, TaskRuntimeConfig,
 };
 
+const METADATA_NOT_FOUND_DOI: &str = "10.9999/paperdesk.metadata-not-found.v110";
+
 #[derive(Clone, Copy)]
 struct MetadataNotFoundResolver;
 
@@ -21,7 +23,9 @@ impl MetadataResolver for MetadataNotFoundResolver {
             error: ContractError::new(
                 FailureCode::MetadataNotFound,
                 FailureStage::MetadataResolution,
-                "metadata not found from configured providers for `10.1000/demo`",
+                format!(
+                    "metadata not found from configured providers for `{METADATA_NOT_FOUND_DOI}`"
+                ),
             ),
             audits: vec![
                 audit(
@@ -78,7 +82,7 @@ fn metadata_not_found_marks_item_failed_without_retry() {
             payload: CreateTaskPayload {
                 display_name: "metadata-not-found".to_string(),
                 input_source_type: "multiline_text".to_string(),
-                raw_input_lines: vec!["10.1000/demo".to_string()],
+                raw_input_lines: vec![METADATA_NOT_FOUND_DOI.to_string()],
                 import_file_name: Some("demo.txt".to_string()),
                 runtime_config_override: Some(CreateTaskRuntimeConfigOverride {
                     metadata_concurrency: Some(1),
@@ -128,7 +132,7 @@ fn audit(
         provider_name: provider_name.to_string(),
         provider_kind: ProviderKind::Metadata,
         stage: "resolve_metadata".to_string(),
-        request_key: "10.1000/demo".to_string(),
+        request_key: METADATA_NOT_FOUND_DOI.to_string(),
         http_status,
         result_status: result_status.to_string(),
         error_code,

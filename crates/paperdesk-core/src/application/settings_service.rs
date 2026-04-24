@@ -1,4 +1,4 @@
-use super::{default_app_settings, AppRuntime};
+use super::{ensure_required_provider_profiles, AppRuntime};
 use crate::config::normalize_provider_profile;
 use crate::storage::repository::SettingsRepository;
 use crate::{
@@ -20,11 +20,7 @@ impl RuntimeSettingsApplicationService {
 impl SettingsApplicationService for RuntimeSettingsApplicationService {
     fn get_settings(&self) -> Result<SettingsResponse, crate::ContractError> {
         Ok(SettingsResponse {
-            settings: self
-                .runtime
-                .repository()
-                .load_settings()?
-                .unwrap_or_else(|| default_app_settings(self.runtime.workspace_root())),
+            settings: self.runtime.current_settings()?,
         })
     }
 
@@ -32,7 +28,7 @@ impl SettingsApplicationService for RuntimeSettingsApplicationService {
         &self,
         payload: SettingsPayload,
     ) -> Result<SettingsResponse, crate::ContractError> {
-        let settings = map_settings_payload(payload);
+        let settings = ensure_required_provider_profiles(&map_settings_payload(payload));
         self.runtime.repository().save_settings(&settings)?;
         Ok(SettingsResponse { settings })
     }

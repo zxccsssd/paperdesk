@@ -17,6 +17,22 @@ impl<P, S> FixedMetadataOrchestrator<P, S> {
     }
 }
 
+pub struct ConditionalMetadataFallback<P, S, C> {
+    primary: P,
+    fallback: S,
+    should_use_fallback: C,
+}
+
+impl<P, S, C> ConditionalMetadataFallback<P, S, C> {
+    pub fn new(primary: P, fallback: S, should_use_fallback: C) -> Self {
+        Self {
+            primary,
+            fallback,
+            should_use_fallback,
+        }
+    }
+}
+
 impl<P, S> MetadataResolver for FixedMetadataOrchestrator<P, S>
 where
     P: MetadataResolver,
@@ -68,6 +84,51 @@ where
         }
 
         Ok(primary)
+    }
+}
+
+impl<P, S, C> MetadataResolver for ConditionalMetadataFallback<P, S, C>
+where
+    P: MetadataResolver,
+    S: MetadataResolver,
+    C: Fn(&MetadataQuery) -> bool + Send + Sync,
+{
+    fn resolve_metadata(
+        &self,
+        query: MetadataQuery,
+    ) -> Result<MetadataResolutionOutcome, ProviderFailure> {
+        let should_use_fallback = (self.should_use_fallback)(&query);
+
+        match self.primary.resolve_metadata(query.clone()) {
+            Ok(primary) => Ok(primary),
+            Err(primary_failure)
+                if should_use_fallback && is_metadata_not_found(&primary_failure.error) =>
+            {
+                match self.fallback.resolve_metadata(query.clone()) {
+                    Ok(mut fallback) => {
+                        let mut audits = primary_failure.audits;
+                        audits.extend(fallback.audits);
+                        fallback.audits = audits;
+                        Ok(fallback)
+                    }
+                    Err(fallback_failure) => {
+                        let mut audits = primary_failure.audits;
+                        audits.extend(fallback_failure.audits);
+                        let error = if is_metadata_not_found(&fallback_failure.error) {
+                            all_providers_not_found_error(&query.normalized_doi)
+                        } else {
+                            fallback_failure.error
+                        };
+                        Err(ProviderFailure {
+                            error,
+                            audits,
+                            download_diagnostic: fallback_failure.download_diagnostic,
+                        })
+                    }
+                }
+            }
+            Err(primary_failure) => Err(primary_failure),
+        }
     }
 }
 

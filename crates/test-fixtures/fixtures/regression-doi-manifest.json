@@ -11,7 +11,10 @@
         "failure_code": null,
         "retryable": null,
         "retry_count": null,
-        "provider_attempts_min_count": null
+        "provider_attempts_min_count": null,
+        "metadata_json": null,
+        "source_json": null,
+        "files": null
       }
     },
     {
@@ -24,11 +27,39 @@
         "failure_code": "pdf_forbidden",
         "retryable": true,
         "retry_count": null,
-        "provider_attempts_min_count": null
+        "provider_attempts_min_count": null,
+        "metadata_json": null,
+        "source_json": null,
+        "files": null
       }
     },
     {
       "doi": "10.48550/arXiv.1909.12754",
+      "scenario_tag": "arxiv_success",
+      "expected": "completed",
+      "assertions": {
+        "state": "completed",
+        "failure_stage": null,
+        "failure_code": null,
+        "retryable": null,
+        "retry_count": null,
+        "provider_attempts_min_count": 5,
+        "metadata_json": {
+          "source_provider": "arxiv"
+        },
+        "source_json": {
+          "metadata_source_provider": "arxiv",
+          "metadata_source_arxiv_id": "1909.12754",
+          "oa_candidates_first_source_provider": "arxiv",
+          "selected_oa_url": "https://arxiv.org/pdf/1909.12754"
+        },
+        "files": {
+          "paper_pdf_exists": true
+        }
+      }
+    },
+    {
+      "doi": "10.9999/paperdesk.metadata-not-found.v110",
       "scenario_tag": "metadata_terminal_failure",
       "expected": "failed_metadata_not_found",
       "assertions": {
@@ -37,7 +68,10 @@
         "failure_code": "metadata_not_found",
         "retryable": null,
         "retry_count": 0,
-        "provider_attempts_min_count": 2
+        "provider_attempts_min_count": 2,
+        "metadata_json": null,
+        "source_json": null,
+        "files": null
       }
     }
   ]

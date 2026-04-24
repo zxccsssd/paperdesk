@@ -15,8 +15,8 @@ pub fn build_attempt_audit(
     let monotonic_part = current_epoch_ms();
     ProviderAttemptAudit {
         attempt_id: format!(
-            "{}:{}:{}:{}",
-            context.provider_name, context.request_key, attempt_no, monotonic_part
+            "{}:{}:{}:{}:{}",
+            context.provider_name, context.stage, context.request_key, attempt_no, monotonic_part
         ),
         task_id: "unknown-task".to_string(),
         item_id: "unknown-item".to_string(),

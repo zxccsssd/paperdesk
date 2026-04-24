@@ -49,6 +49,20 @@
       "max_delay_ms": 2000,
       "daily_budget": 5000,
       "user_agent_suffix": "paperdesk/0.1.0"
+    },
+    {
+      "provider_name": "arxiv",
+      "enabled": true,
+      "contact_email": "researcher@example.com",
+      "api_key": null,
+      "base_url": "https://export.arxiv.org/api",
+      "max_concurrency": 1,
+      "min_request_interval_ms": 3000,
+      "max_attempts": 2,
+      "base_delay_ms": 200,
+      "max_delay_ms": 2000,
+      "daily_budget": 5000,
+      "user_agent_suffix": "paperdesk/0.1.0"
     }
   ],
   "llm_provider_config": {

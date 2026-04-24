@@ -1,16 +1,16 @@
 use std::collections::HashSet;
 
 use test_fixtures::{
-    load_regression_doi_manifest, RegressionDoiCase, REGRESSION_DOI_COMPLETED,
-    REGRESSION_DOI_METADATA_NOT_FOUND, REGRESSION_DOI_RETRYABLE_FAILURE,
+    load_regression_doi_manifest, RegressionDoiCase, REGRESSION_DOI_ARXIV_COMPLETED,
+    REGRESSION_DOI_COMPLETED, REGRESSION_DOI_METADATA_NOT_FOUND, REGRESSION_DOI_RETRYABLE_FAILURE,
 };
 
 #[test]
-fn regression_manifest_loads_three_supported_cases() {
+fn regression_manifest_loads_four_supported_cases() {
     let manifest = load_regression_doi_manifest();
 
     assert_eq!(manifest.manifest_version, 1);
-    assert_eq!(manifest.cases.len(), 3);
+    assert_eq!(manifest.cases.len(), 4);
 
     let unique_dois = manifest
         .cases
@@ -46,6 +46,68 @@ fn regression_manifest_preserves_expected_assertions() {
         Some("pdf_forbidden")
     );
     assert_eq!(retryable_failure.assertions.retryable, Some(true));
+
+    let arxiv_completed = find_case(&manifest.cases, REGRESSION_DOI_ARXIV_COMPLETED);
+    assert_eq!(arxiv_completed.scenario_tag, "arxiv_success");
+    assert_eq!(arxiv_completed.expected, "completed");
+    assert_eq!(
+        arxiv_completed.assertions.state.as_deref(),
+        Some("completed")
+    );
+    assert_eq!(arxiv_completed.assertions.failure_stage, None);
+    assert_eq!(arxiv_completed.assertions.failure_code, None);
+    assert_eq!(
+        arxiv_completed.assertions.provider_attempts_min_count,
+        Some(5)
+    );
+    assert_eq!(
+        arxiv_completed
+            .assertions
+            .metadata_json
+            .as_ref()
+            .and_then(|assertions| assertions.source_provider.as_deref()),
+        Some("arxiv")
+    );
+    assert_eq!(
+        arxiv_completed
+            .assertions
+            .source_json
+            .as_ref()
+            .and_then(|assertions| assertions.metadata_source_provider.as_deref()),
+        Some("arxiv")
+    );
+    assert_eq!(
+        arxiv_completed
+            .assertions
+            .source_json
+            .as_ref()
+            .and_then(|assertions| assertions.metadata_source_arxiv_id.as_deref()),
+        Some("1909.12754")
+    );
+    assert_eq!(
+        arxiv_completed
+            .assertions
+            .source_json
+            .as_ref()
+            .and_then(|assertions| assertions.oa_candidates_first_source_provider.as_deref()),
+        Some("arxiv")
+    );
+    assert_eq!(
+        arxiv_completed
+            .assertions
+            .source_json
+            .as_ref()
+            .and_then(|assertions| assertions.selected_oa_url.as_deref()),
+        Some("https://arxiv.org/pdf/1909.12754")
+    );
+    assert_eq!(
+        arxiv_completed
+            .assertions
+            .files
+            .as_ref()
+            .and_then(|assertions| assertions.paper_pdf_exists),
+        Some(true)
+    );
 
     let metadata_not_found = find_case(&manifest.cases, REGRESSION_DOI_METADATA_NOT_FOUND);
     assert_eq!(metadata_not_found.scenario_tag, "metadata_terminal_failure");

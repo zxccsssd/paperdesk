@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$ReleaseRoot,
-    [string]$ExpectedVersion = "1.0.4",
+    [string]$ExpectedVersion = "1.1.0",
     [switch]$AllowPortableOnly
 )
 
