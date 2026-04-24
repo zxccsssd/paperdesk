@@ -1,7 +1,7 @@
 use paperdesk_core::metadata_service::FixedMetadataOrchestrator;
 use paperdesk_core::{
-    ContractError, MetadataQuery, MetadataResolutionOutcome, MetadataResolver,
-    ProviderAttemptAudit, ProviderFailure, ProviderKind, ResolvedMetadata,
+    ContractError, FailureCode, FailureStage, MetadataQuery, MetadataResolutionOutcome,
+    MetadataResolver, ProviderAttemptAudit, ProviderFailure, ProviderKind, ResolvedMetadata,
 };
 
 #[derive(Clone)]
@@ -19,14 +19,14 @@ impl MetadataResolver for StubResolver {
         if let Some(error) = &self.failure {
             return Err(ProviderFailure {
                 error: error.clone(),
-                audits: vec![audit(self.provider_name)],
+                audits: vec![failure_audit(self.provider_name, error.code)],
                 download_diagnostic: None,
             });
         }
 
         Ok(MetadataResolutionOutcome {
             metadata: self.metadata.clone().expect("stub metadata should exist"),
-            audits: vec![audit(self.provider_name)],
+            audits: vec![success_audit(self.provider_name)],
         })
     }
 }
@@ -82,7 +82,85 @@ fn metadata_orchestrator_only_backfills_missing_fields() {
     assert_eq!(outcome.audits.len(), 2);
 }
 
-fn audit(provider_name: &str) -> ProviderAttemptAudit {
+#[test]
+fn metadata_orchestrator_falls_back_when_primary_returns_not_found() {
+    let primary = StubResolver {
+        provider_name: "crossref",
+        failure: Some(ContractError::new(
+            FailureCode::MetadataNotFound,
+            FailureStage::MetadataResolution,
+            "crossref returned 404",
+        )),
+        metadata: None,
+    };
+    let supplement = StubResolver {
+        provider_name: "openalex",
+        failure: None,
+        metadata: Some(ResolvedMetadata {
+            doi: "10.1000/demo".to_string(),
+            title: "OpenAlex Title".to_string(),
+            authors: vec!["Alice".to_string()],
+            first_author: Some("Alice".to_string()),
+            year: Some(2024),
+            venue: Some("Venue".to_string()),
+            publisher: Some("Publisher".to_string()),
+            source_provider: "openalex".to_string(),
+            source_confidence: 80,
+            completeness_score: 90,
+            raw_payload_ref: Some("openalex://demo".to_string()),
+        }),
+    };
+
+    let outcome = FixedMetadataOrchestrator::new(primary, supplement)
+        .resolve_metadata(MetadataQuery {
+            normalized_doi: "10.1000/demo".to_string(),
+        })
+        .expect("supplement should resolve metadata after primary not found");
+
+    assert_eq!(outcome.metadata.source_provider, "openalex");
+    assert_eq!(outcome.audits.len(), 2);
+    assert_eq!(outcome.audits[0].provider_name, "crossref");
+    assert_eq!(outcome.audits[1].provider_name, "openalex");
+}
+
+#[test]
+fn metadata_orchestrator_returns_terminal_not_found_after_all_providers_miss() {
+    let primary = StubResolver {
+        provider_name: "crossref",
+        failure: Some(ContractError::new(
+            FailureCode::MetadataNotFound,
+            FailureStage::MetadataResolution,
+            "crossref returned 404",
+        )),
+        metadata: None,
+    };
+    let supplement = StubResolver {
+        provider_name: "openalex",
+        failure: Some(ContractError::new(
+            FailureCode::MetadataNotFound,
+            FailureStage::MetadataResolution,
+            "openalex returned no work result",
+        )),
+        metadata: None,
+    };
+
+    let failure = FixedMetadataOrchestrator::new(primary, supplement)
+        .resolve_metadata(MetadataQuery {
+            normalized_doi: "10.1000/demo".to_string(),
+        })
+        .expect_err("all configured providers should report terminal metadata not found");
+
+    assert_eq!(failure.error.code, FailureCode::MetadataNotFound);
+    assert_eq!(
+        failure.error.message,
+        "metadata not found from configured providers for `10.1000/demo`"
+    );
+    assert_eq!(failure.audits.len(), 2);
+    assert_eq!(failure.audits[0].provider_name, "crossref");
+    assert_eq!(failure.audits[1].provider_name, "openalex");
+}
+
+fn success_audit(provider_name: &str) -> ProviderAttemptAudit {
     ProviderAttemptAudit {
         attempt_id: format!("audit-{provider_name}"),
         task_id: "task".to_string(),
@@ -94,6 +172,26 @@ fn audit(provider_name: &str) -> ProviderAttemptAudit {
         http_status: Some(200),
         result_status: "ok".to_string(),
         error_code: None,
+        latency_ms: 1,
+        attempt_no: 1,
+        budget_cost: 1,
+        started_at: "2026-04-22T00:00:00Z".to_string(),
+        finished_at: "2026-04-22T00:00:00Z".to_string(),
+    }
+}
+
+fn failure_audit(provider_name: &str, code: FailureCode) -> ProviderAttemptAudit {
+    ProviderAttemptAudit {
+        attempt_id: format!("audit-{provider_name}-error"),
+        task_id: "task".to_string(),
+        item_id: "item".to_string(),
+        provider_name: provider_name.to_string(),
+        provider_kind: ProviderKind::Metadata,
+        stage: "resolve_metadata".to_string(),
+        request_key: "10.1000/demo".to_string(),
+        http_status: Some(404),
+        result_status: "not_found".to_string(),
+        error_code: Some(code),
         latency_ms: 1,
         attempt_no: 1,
         budget_cost: 1,

@@ -741,7 +741,15 @@ fn handle_metadata_failure(
     event_bus: &mut InMemoryEventBus,
     error: &ContractError,
 ) {
-    let transition = if ItemStateMachine::can_schedule_retry(
+    let transition = if error.code == FailureCode::MetadataNotFound {
+        ItemStateMachine::mark_failed(
+            item,
+            FailureStage::MetadataResolution,
+            error.code,
+            error.message.clone(),
+            false,
+        )
+    } else if ItemStateMachine::can_schedule_retry(
         item,
         request.runtime_config.retry_limit,
         task_stopping(request),

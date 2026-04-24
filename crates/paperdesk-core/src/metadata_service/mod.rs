@@ -1,5 +1,6 @@
 use crate::{
-    MetadataQuery, MetadataResolutionOutcome, MetadataResolver, ProviderFailure, ResolvedMetadata,
+    ContractError, FailureCode, FailureStage, MetadataQuery, MetadataResolutionOutcome,
+    MetadataResolver, ProviderFailure, ResolvedMetadata,
 };
 
 pub struct FixedMetadataOrchestrator<P, S> {
@@ -25,7 +26,34 @@ where
         &self,
         query: MetadataQuery,
     ) -> Result<MetadataResolutionOutcome, ProviderFailure> {
-        let mut primary = self.primary.resolve_metadata(query.clone())?;
+        let mut primary = match self.primary.resolve_metadata(query.clone()) {
+            Ok(primary) => primary,
+            Err(primary_failure) if is_metadata_not_found(&primary_failure.error) => {
+                return match self.supplement.resolve_metadata(query.clone()) {
+                    Ok(mut supplement) => {
+                        let mut audits = primary_failure.audits;
+                        audits.extend(supplement.audits);
+                        supplement.audits = audits;
+                        Ok(supplement)
+                    }
+                    Err(supplement_failure) => {
+                        let mut audits = primary_failure.audits;
+                        audits.extend(supplement_failure.audits);
+                        let error = if is_metadata_not_found(&supplement_failure.error) {
+                            all_providers_not_found_error(&query.normalized_doi)
+                        } else {
+                            supplement_failure.error
+                        };
+                        Err(ProviderFailure {
+                            error,
+                            audits,
+                            download_diagnostic: supplement_failure.download_diagnostic,
+                        })
+                    }
+                };
+            }
+            Err(primary_failure) => return Err(primary_failure),
+        };
 
         if needs_enrichment(&primary.metadata) {
             match self.supplement.resolve_metadata(query) {
@@ -41,6 +69,18 @@ where
 
         Ok(primary)
     }
+}
+
+fn is_metadata_not_found(error: &ContractError) -> bool {
+    error.code == FailureCode::MetadataNotFound
+}
+
+fn all_providers_not_found_error(doi: &str) -> ContractError {
+    ContractError::new(
+        FailureCode::MetadataNotFound,
+        FailureStage::MetadataResolution,
+        format!("metadata not found from configured providers for `{doi}`"),
+    )
 }
 
 fn needs_enrichment(metadata: &ResolvedMetadata) -> bool {
