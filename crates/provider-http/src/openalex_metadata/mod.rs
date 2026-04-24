@@ -101,13 +101,25 @@ where
                 })?;
             let metadata =
                 parse_openalex_metadata(&payload, &query.normalized_doi).map_err(|error| {
-                    ProviderRunError::new(error, Some(response.status), "parse_error", 1)
+                    ProviderRunError::new(
+                        error.clone(),
+                        Some(response.status),
+                        metadata_result_status(&error),
+                        1,
+                    )
                 })?;
 
             Ok(ProviderRunSuccess::ok(metadata, Some(response.status), 1))
         })?;
 
         Ok(MetadataResolutionOutcome { metadata, audits })
+    }
+}
+
+fn metadata_result_status(error: &ContractError) -> &'static str {
+    match error.code {
+        FailureCode::MetadataNotFound => "not_found",
+        _ => "parse_error",
     }
 }
 

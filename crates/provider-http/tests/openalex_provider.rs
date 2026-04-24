@@ -1,5 +1,5 @@
 use paperdesk_core::{
-    BackoffPolicy, MetadataQuery, MetadataResolver, OALocateQuery, OALocateService,
+    BackoffPolicy, FailureCode, MetadataQuery, MetadataResolver, OALocateQuery, OALocateService,
     ProviderProfile, ResolvedMetadata, RetryBackoffStrategy, RetryPolicy,
 };
 use provider_http::mock::{MockHttpTransport, MockResponse};
@@ -79,6 +79,45 @@ fn openalex_metadata_and_oa_providers_parse_payloads() {
         .expect("oa candidate should parse");
     assert_eq!(oa.candidates.len(), 1);
     assert_eq!(oa.candidates[0].url, "https://oa.example.test/paper.pdf");
+}
+
+#[test]
+fn openalex_empty_results_are_audited_as_not_found() {
+    let transport = MockHttpTransport::default().with_fixture(
+        "GET",
+        "https://api.openalex.org/works?filter=doi%3Ahttps%3A%2F%2Fdoi.org%2F10.48550%2Farxiv.1909.12754&per-page=1&mailto=researcher%40example.com",
+        MockResponse::Ok(paperdesk_core::HttpResponse {
+            status: 200,
+            headers: vec![("content-type".to_string(), "application/json".to_string())],
+            body_bytes: br#"{
+              "meta": {
+                "count": 0,
+                "db_response_time_ms": 10,
+                "page": 1,
+                "per_page": 1,
+                "groups_count": null
+              },
+              "results": [],
+              "group_by": []
+            }"#
+            .to_vec(),
+        }),
+    );
+
+    let failure = OpenAlexMetadataProvider::new(transport, profile())
+        .resolve_metadata(MetadataQuery {
+            normalized_doi: "10.48550/arxiv.1909.12754".to_string(),
+        })
+        .expect_err("empty OpenAlex results should stay metadata-not-found");
+
+    assert_eq!(failure.error.code, FailureCode::MetadataNotFound);
+    assert_eq!(failure.audits.len(), 1);
+    assert_eq!(failure.audits[0].provider_name, "openalex");
+    assert_eq!(failure.audits[0].result_status, "not_found");
+    assert_eq!(
+        failure.audits[0].error_code,
+        Some(FailureCode::MetadataNotFound)
+    );
 }
 
 fn sample_metadata() -> ResolvedMetadata {
