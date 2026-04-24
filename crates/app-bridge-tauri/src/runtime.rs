@@ -1,6 +1,9 @@
 use paperdesk_core::application::{fixed_repository_db_path, AppRuntime, TaskExecutor};
 use paperdesk_core::config::provider_profile;
-use paperdesk_core::metadata_service::{ConditionalMetadataFallback, FixedMetadataOrchestrator};
+use paperdesk_core::metadata_service::{
+    should_fallback_after_primary_not_found_or_retryable_supplement_error,
+    ConditionalMetadataFallback, FixedMetadataOrchestrator,
+};
 use paperdesk_core::oa_locator_service::{ConditionalPrimaryOALocator, FixedOALocator};
 use paperdesk_core::provider_traits::{
     HttpTransport, LlmInvokeRequest, LlmInvokeResponse, LlmProvider,
@@ -41,7 +44,7 @@ impl TaskExecutor for RealTaskExecutor {
         let metadata = ConditionalMetadataFallback::new(
             metadata_primary,
             ArxivMetadataProvider::new(transport, provider_profile(&settings, "arxiv")?),
-            |query: &paperdesk_core::MetadataQuery| is_supported_arxiv_doi(&query.normalized_doi),
+            should_use_arxiv_metadata_fallback,
         );
         let oa_fallback = FixedOALocator::new(
             UnpaywallOALocator::new(transport, provider_profile(&settings, "unpaywall")?),
@@ -142,4 +145,14 @@ fn models_url(base_url: &str) -> String {
     } else {
         format!("{trimmed}/models")
     }
+}
+
+fn should_use_arxiv_metadata_fallback(
+    query: &paperdesk_core::MetadataQuery,
+    failure: &paperdesk_core::ProviderFailure,
+) -> bool {
+    is_supported_arxiv_doi(&query.normalized_doi)
+        && should_fallback_after_primary_not_found_or_retryable_supplement_error(
+            failure, "crossref", "openalex",
+        )
 }

@@ -91,19 +91,19 @@ impl<P, S, C> MetadataResolver for ConditionalMetadataFallback<P, S, C>
 where
     P: MetadataResolver,
     S: MetadataResolver,
-    C: Fn(&MetadataQuery) -> bool + Send + Sync,
+    C: for<'a, 'b> Fn(&'a MetadataQuery, &'b ProviderFailure) -> bool + Send + Sync,
 {
     fn resolve_metadata(
         &self,
         query: MetadataQuery,
     ) -> Result<MetadataResolutionOutcome, ProviderFailure> {
-        let should_use_fallback = (self.should_use_fallback)(&query);
-
         match self.primary.resolve_metadata(query.clone()) {
             Ok(primary) => Ok(primary),
-            Err(primary_failure)
-                if should_use_fallback && is_metadata_not_found(&primary_failure.error) =>
-            {
+            Err(primary_failure) => {
+                if !(self.should_use_fallback)(&query, &primary_failure) {
+                    return Err(primary_failure);
+                }
+
                 match self.fallback.resolve_metadata(query.clone()) {
                     Ok(mut fallback) => {
                         let mut audits = primary_failure.audits;
@@ -127,13 +127,52 @@ where
                     }
                 }
             }
-            Err(primary_failure) => Err(primary_failure),
         }
     }
 }
 
 fn is_metadata_not_found(error: &ContractError) -> bool {
     error.code == FailureCode::MetadataNotFound
+}
+
+pub fn should_fallback_after_primary_not_found_or_retryable_supplement_error(
+    failure: &ProviderFailure,
+    primary_provider: &str,
+    supplement_provider: &str,
+) -> bool {
+    if is_metadata_not_found(&failure.error) {
+        return true;
+    }
+
+    let saw_primary_not_found = failure.audits.iter().any(|audit| {
+        audit.provider_name.eq_ignore_ascii_case(primary_provider)
+            && audit.result_status == "not_found"
+            && audit.error_code == Some(FailureCode::MetadataNotFound)
+    });
+    if !saw_primary_not_found {
+        return false;
+    }
+
+    failure
+        .audits
+        .iter()
+        .rev()
+        .find(|audit| {
+            audit
+                .provider_name
+                .eq_ignore_ascii_case(supplement_provider)
+        })
+        .map(is_retryable_temporary_attempt)
+        .unwrap_or(false)
+}
+
+fn is_retryable_temporary_attempt(audit: &crate::ProviderAttemptAudit) -> bool {
+    matches!(audit.result_status.as_str(), "transport_error")
+        || (audit.result_status == "http_error" && is_retryable_http_status(audit.http_status))
+}
+
+fn is_retryable_http_status(status: Option<u16>) -> bool {
+    matches!(status, Some(408 | 409 | 425 | 429 | 500 | 502 | 503 | 504))
 }
 
 fn all_providers_not_found_error(doi: &str) -> ContractError {
