@@ -123,6 +123,8 @@ fn parse_openalex_candidates(payload: &Value) -> Vec<OACandidate> {
             source_provider: "openalex".to_string(),
             access_check_status: "ok".to_string(),
             priority: 2,
+            candidate_origin: None,
+            original_url: None,
         };
         if !candidates
             .iter()
@@ -174,6 +176,8 @@ fn map_openalex_location(location: &Value, priority: u8) -> Option<OACandidate> 
         source_provider: "openalex".to_string(),
         access_check_status: "ok".to_string(),
         priority,
+        candidate_origin: None,
+        original_url: None,
         url,
     })
 }

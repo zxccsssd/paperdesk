@@ -249,6 +249,8 @@ fn build_candidate(url: &str) -> OACandidate {
         source_provider: "fake-oa-locator".to_string(),
         access_check_status: "ok".to_string(),
         priority: 1,
+        candidate_origin: None,
+        original_url: None,
     }
 }
 

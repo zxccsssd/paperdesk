@@ -55,5 +55,7 @@ fn build_candidate(arxiv_id: &str) -> OACandidate {
         source_provider: "arxiv".to_string(),
         access_check_status: "ok".to_string(),
         priority: 1,
+        candidate_origin: None,
+        original_url: None,
     }
 }

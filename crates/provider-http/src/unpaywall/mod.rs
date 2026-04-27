@@ -153,6 +153,8 @@ fn map_unpaywall_location(location: &Value, priority: u8) -> Option<OACandidate>
         source_provider: "unpaywall".to_string(),
         access_check_status: "ok".to_string(),
         priority,
+        candidate_origin: None,
+        original_url: None,
         url,
     })
 }

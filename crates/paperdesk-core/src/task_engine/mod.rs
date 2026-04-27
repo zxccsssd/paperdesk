@@ -420,20 +420,18 @@ where
             };
         }
 
-        let selected_candidate = oa_outcome.candidates[0].clone();
         merge_json(
             &mut artifact.source_json,
-            &source_json(
-                Some(&oa_outcome.candidates),
-                Some(&selected_candidate),
-                None,
-            ),
+            &source_json(Some(&oa_outcome.candidates), None, None),
         );
 
         let downloading = ItemStateMachine::transition(
             item,
             ItemState::DownloadingPdf,
-            Some(format!("downloading PDF from {}", selected_candidate.host)),
+            Some(format!(
+                "downloading PDF from {} OA candidate(s)",
+                oa_outcome.candidates.len()
+            )),
         );
         event_bus.emit_item_state_changed(ItemStateMachine::build_event(
             &request.task_id,
@@ -442,58 +440,118 @@ where
             &downloading,
         ));
 
-        let download_outcome = match self.pdf_downloader.download_pdf(PdfDownloadQuery {
-            url: selected_candidate.url.clone(),
-            temp_path: task_paths
-                .item(item.seq_no)
-                .pdf_part()
-                .to_string_lossy()
-                .into_owned(),
-            timeout_secs: request.runtime_config.download_timeout_secs,
-        }) {
-            Ok(mut outcome) => {
-                audits.extend(patch_audits(
-                    std::mem::take(&mut outcome.audits),
-                    &request.task_id,
-                    &item.item_id,
-                    "download_pdf",
-                ));
-                artifact.staged_pdf_path = outcome.staged_pdf_path.clone();
-                outcome
-            }
-            Err(failure) => {
-                let download_diagnostic = failure.download_diagnostic.clone();
-                audits.extend(patch_audits(
-                    failure.audits,
-                    &request.task_id,
-                    &item.item_id,
-                    "download_pdf",
-                ));
-                handle_download_failure(request, item, event_bus, &failure.error);
-                let mut failed_download = json!({
-                        "selected_oa_url": selected_candidate.url.clone(),
-                        "download_status": "failed",
-                });
-                if let Some(diagnostic) = download_diagnostic.as_ref() {
-                    merge_json_value(
-                        &mut failed_download,
-                        &json!({ "download": failed_download_json(diagnostic) }),
-                    );
-                }
-                merge_json(&mut artifact.source_json, &failed_download);
-                return ItemExecutionOutcome {
-                    audits,
-                    dedupe: noop_dedupe_decision(),
-                    artifact,
-                };
-            }
-        };
+        let mut download_attempts = Vec::new();
+        let mut successful_download = None;
+        let mut successful_candidate = None;
+        let mut last_failure = None;
 
-        let download_result = download_outcome.result;
+        for (candidate_index, candidate) in oa_outcome.candidates.iter().enumerate() {
+            let download_outcome = match self.pdf_downloader.download_pdf(PdfDownloadQuery {
+                url: candidate.url.clone(),
+                temp_path: task_paths
+                    .item(item.seq_no)
+                    .pdf_part()
+                    .to_string_lossy()
+                    .into_owned(),
+                timeout_secs: request.runtime_config.download_timeout_secs,
+            }) {
+                Ok(mut outcome) => {
+                    audits.extend(patch_audits(
+                        std::mem::take(&mut outcome.audits),
+                        &request.task_id,
+                        &item.item_id,
+                        "download_pdf",
+                    ));
+                    outcome
+                }
+                Err(failure) => {
+                    let download_diagnostic = failure.download_diagnostic.clone();
+                    audits.extend(patch_audits(
+                        failure.audits,
+                        &request.task_id,
+                        &item.item_id,
+                        "download_pdf",
+                    ));
+                    download_attempts.push(failed_download_attempt_json(
+                        candidate_index,
+                        candidate,
+                        &failure.error,
+                        download_diagnostic.as_ref(),
+                    ));
+                    last_failure = Some((failure.error, candidate.clone(), download_diagnostic));
+                    continue;
+                }
+            };
+
+            let download_result = download_outcome.result;
+            if let Some(error) = normalize_download_result(&download_result) {
+                if let Some(staged_pdf_path) = download_outcome.staged_pdf_path.as_deref() {
+                    let _ = discard_staged_pdf(staged_pdf_path);
+                }
+                download_attempts.push(download_attempt_json(
+                    candidate_index,
+                    candidate,
+                    &download_result,
+                    Some(&error),
+                ));
+                last_failure = Some((error, candidate.clone(), None));
+                continue;
+            }
+
+            download_attempts.push(download_attempt_json(
+                candidate_index,
+                candidate,
+                &download_result,
+                None,
+            ));
+            artifact.staged_pdf_path = download_outcome.staged_pdf_path.clone();
+            successful_candidate = Some(candidate.clone());
+            successful_download = Some(download_result);
+            break;
+        }
+
+        let (selected_candidate, download_result) =
+            match (successful_candidate, successful_download) {
+                (Some(candidate), Some(result)) => (candidate, result),
+                _ => {
+                    let (error, failed_candidate, download_diagnostic) = last_failure
+                        .unwrap_or_else(|| {
+                            (
+                                ContractError::new(
+                                    FailureCode::DownloadInterrupted,
+                                    FailureStage::PdfDownload,
+                                    "all OA candidates failed before a PDF could be downloaded",
+                                ),
+                                oa_outcome.candidates[0].clone(),
+                                None,
+                            )
+                        });
+                    handle_download_failure(request, item, event_bus, &error);
+                    let mut failed_download = json!({
+                        "selected_oa_url": failed_candidate.url.clone(),
+                        "selected_oa_host": failed_candidate.host.clone(),
+                        "download_status": "failed",
+                        "download_attempts": download_attempts,
+                    });
+                    if let Some(diagnostic) = download_diagnostic.as_ref() {
+                        merge_json_value(
+                            &mut failed_download,
+                            &json!({ "download": failed_download_json(diagnostic) }),
+                        );
+                    }
+                    merge_json(&mut artifact.source_json, &failed_download);
+                    return ItemExecutionOutcome {
+                        audits,
+                        dedupe: noop_dedupe_decision(),
+                        artifact,
+                    };
+                }
+            };
         merge_json(
             &mut artifact.source_json,
             &json!({
                 "selected_oa_url": selected_candidate.url.clone(),
+                "selected_oa_host": selected_candidate.host.clone(),
                 "download": {
                     "final_url": download_result.final_url.clone(),
                     "http_status": download_result.http_status,
@@ -501,18 +559,10 @@ where
                     "file_size": download_result.file_size,
                     "sha256": download_result.sha256.clone(),
                     "validated_as_pdf": download_result.validated_as_pdf
-                }
+                },
+                "download_attempts": download_attempts
             }),
         );
-
-        if let Some(error) = normalize_download_result(&download_result) {
-            handle_download_failure(request, item, event_bus, &error);
-            return ItemExecutionOutcome {
-                audits,
-                dedupe: noop_dedupe_decision(),
-                artifact,
-            };
-        }
 
         let deduplicating = ItemStateMachine::transition(
             item,
@@ -933,6 +983,61 @@ fn failed_download_json(diagnostic: &DownloadFailureDiagnostic) -> Value {
         "body_prefix_kind": diagnostic.body_prefix_kind.clone(),
         "validated_as_pdf": false,
     })
+}
+
+fn download_attempt_json(
+    candidate_index: usize,
+    candidate: &OACandidate,
+    result: &crate::DownloadResult,
+    failure: Option<&ContractError>,
+) -> Value {
+    json!({
+        "candidate_index": candidate_index,
+        "source_provider": candidate.source_provider.clone(),
+        "candidate_origin": candidate.candidate_origin.clone(),
+        "original_url": candidate.original_url.clone(),
+        "url": candidate.url.clone(),
+        "host": candidate.host.clone(),
+        "final_url": result.final_url.clone(),
+        "http_status": result.http_status,
+        "mime_type": result.mime_type.clone(),
+        "result_status": failure
+            .map(download_attempt_failure_status)
+            .unwrap_or("ok"),
+        "failure_code": failure.map(|error| error.code),
+        "failure_message": failure.map(|error| error.message.clone()),
+    })
+}
+
+fn failed_download_attempt_json(
+    candidate_index: usize,
+    candidate: &OACandidate,
+    error: &ContractError,
+    diagnostic: Option<&DownloadFailureDiagnostic>,
+) -> Value {
+    json!({
+        "candidate_index": candidate_index,
+        "source_provider": candidate.source_provider.clone(),
+        "candidate_origin": candidate.candidate_origin.clone(),
+        "original_url": candidate.original_url.clone(),
+        "url": candidate.url.clone(),
+        "host": candidate.host.clone(),
+        "final_url": diagnostic.map(|value| value.final_url.clone()),
+        "http_status": diagnostic.map(|value| value.http_status),
+        "mime_type": diagnostic.map(|value| value.mime_type.clone()),
+        "result_status": download_attempt_failure_status(error),
+        "failure_code": error.code,
+        "failure_message": error.message.clone(),
+    })
+}
+
+fn download_attempt_failure_status(error: &ContractError) -> &'static str {
+    match error.code {
+        FailureCode::PdfForbidden => "forbidden",
+        FailureCode::PdfInvalidContent => "invalid_content",
+        FailureCode::DownloadInterrupted => "download_interrupted",
+        _ => "failed",
+    }
 }
 
 fn merge_json(target: &mut Option<Value>, extra: &Value) {

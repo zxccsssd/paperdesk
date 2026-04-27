@@ -68,6 +68,8 @@ fn conditional_oa_orchestrator_uses_arxiv_primary_only_for_supported_doi() {
             source_provider: "arxiv".to_string(),
             access_check_status: "ok".to_string(),
             priority: 1,
+            candidate_origin: None,
+            original_url: None,
         }],
         fail: false,
         provider_name: "arxiv",
@@ -109,6 +111,210 @@ fn conditional_oa_orchestrator_uses_arxiv_primary_only_for_supported_doi() {
     assert_eq!(ordinary.audits[0].provider_name, "openalex");
 }
 
+#[test]
+fn oa_candidates_sort_pdf_links_before_landing_pages_and_doi_resolvers() {
+    let primary = StubLocator {
+        candidates: vec![
+            candidate_with_host("https://doi.org/10.1000/demo", "doi.org", 1),
+            candidate_with_host(
+                "https://publisher.example.test/article",
+                "publisher.example.test",
+                2,
+            ),
+            candidate_with_host(
+                "https://journals.plos.org/plosone/article/file?id=10.1000/demo&type=printable",
+                "journals.plos.org",
+                3,
+            ),
+            candidate_with_host(
+                "https://publisher.example.test/article-pdf/123/demo.pdf",
+                "publisher.example.test",
+                4,
+            ),
+        ],
+        fail: false,
+        provider_name: "unpaywall",
+    };
+    let fallback = StubLocator {
+        candidates: Vec::new(),
+        fail: false,
+        provider_name: "openalex",
+    };
+
+    let outcome = FixedOALocator::new(primary, fallback)
+        .locate_oa(OALocateQuery {
+            normalized_doi: "10.1000/demo".to_string(),
+            metadata: metadata(),
+        })
+        .expect("primary candidates should be sorted");
+
+    assert_eq!(
+        outcome
+            .candidates
+            .iter()
+            .map(|candidate| candidate.url.as_str())
+            .collect::<Vec<_>>(),
+        vec![
+            "https://publisher.example.test/article-pdf/123/demo.pdf",
+            "https://journals.plos.org/plosone/article/file?id=10.1000/demo&type=printable",
+            "https://publisher.example.test/article",
+            "https://doi.org/10.1000/demo",
+        ]
+    );
+}
+
+#[test]
+fn plos_landing_page_candidate_adds_printable_pdf_candidate() {
+    let primary = StubLocator {
+        candidates: vec![candidate_with_host(
+            "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0309052",
+            "journals.plos.org",
+            2,
+        )],
+        fail: false,
+        provider_name: "openalex",
+    };
+    let fallback = StubLocator {
+        candidates: Vec::new(),
+        fail: false,
+        provider_name: "unpaywall",
+    };
+
+    let outcome = FixedOALocator::new(primary, fallback)
+        .locate_oa(OALocateQuery {
+            normalized_doi: "10.1371/journal.pone.0309052".to_string(),
+            metadata: metadata(),
+        })
+        .expect("PLOS landing page should be normalized");
+
+    assert_eq!(
+        outcome.candidates[0].url,
+        "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0309052&type=printable"
+    );
+    assert_eq!(
+        outcome.candidates[0].candidate_origin.as_deref(),
+        Some("normalized_from_landing_page")
+    );
+    assert_eq!(
+        outcome.candidates[0].original_url.as_deref(),
+        Some("https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0309052")
+    );
+}
+
+#[test]
+fn plos_doi_resolver_candidate_adds_printable_pdf_before_resolver() {
+    let primary = StubLocator {
+        candidates: vec![candidate_with_host(
+            "https://doi.org/10.1371/journal.pone.0309052",
+            "doi.org",
+            1,
+        )],
+        fail: false,
+        provider_name: "openalex",
+    };
+    let fallback = StubLocator {
+        candidates: Vec::new(),
+        fail: false,
+        provider_name: "unpaywall",
+    };
+
+    let outcome = FixedOALocator::new(primary, fallback)
+        .locate_oa(OALocateQuery {
+            normalized_doi: "10.1371/journal.pone.0309052".to_string(),
+            metadata: metadata(),
+        })
+        .expect("PLOS DOI should be normalized");
+
+    assert_eq!(
+        outcome
+            .candidates
+            .iter()
+            .map(|candidate| candidate.url.as_str())
+            .collect::<Vec<_>>(),
+        vec![
+            "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0309052&type=printable",
+            "https://doi.org/10.1371/journal.pone.0309052",
+        ]
+    );
+    assert_eq!(
+        outcome.candidates[0].candidate_origin.as_deref(),
+        Some("normalized_from_plos_doi")
+    );
+}
+
+#[test]
+fn mdpi_article_page_candidate_adds_pdf_candidate() {
+    let primary = StubLocator {
+        candidates: vec![candidate_with_host(
+            "https://www.mdpi.com/2077-0472/15/3/332/",
+            "www.mdpi.com",
+            2,
+        )],
+        fail: false,
+        provider_name: "openalex",
+    };
+    let fallback = StubLocator {
+        candidates: Vec::new(),
+        fail: false,
+        provider_name: "unpaywall",
+    };
+
+    let outcome = FixedOALocator::new(primary, fallback)
+        .locate_oa(OALocateQuery {
+            normalized_doi: "10.3390/agriculture15030332".to_string(),
+            metadata: metadata(),
+        })
+        .expect("MDPI article page should be normalized");
+
+    assert_eq!(
+        outcome
+            .candidates
+            .iter()
+            .map(|candidate| candidate.url.as_str())
+            .collect::<Vec<_>>(),
+        vec![
+            "https://www.mdpi.com/2077-0472/15/3/332/pdf",
+            "https://www.mdpi.com/2077-0472/15/3/332/",
+        ]
+    );
+    assert_eq!(
+        outcome.candidates[0].candidate_origin.as_deref(),
+        Some("normalized_from_landing_page")
+    );
+}
+
+#[test]
+fn oxford_forbidden_candidate_is_not_public_pdf_normalized() {
+    let primary = StubLocator {
+        candidates: vec![candidate_with_host(
+            "https://doi.org/10.1093/jxb/erp345",
+            "doi.org",
+            1,
+        )],
+        fail: false,
+        provider_name: "openalex",
+    };
+    let fallback = StubLocator {
+        candidates: Vec::new(),
+        fail: false,
+        provider_name: "unpaywall",
+    };
+
+    let outcome = FixedOALocator::new(primary, fallback)
+        .locate_oa(OALocateQuery {
+            normalized_doi: "10.1093/jxb/erp345".to_string(),
+            metadata: metadata(),
+        })
+        .expect("Oxford DOI resolver should remain unchanged");
+
+    assert_eq!(outcome.candidates.len(), 1);
+    assert_eq!(
+        outcome.candidates[0].url,
+        "https://doi.org/10.1093/jxb/erp345"
+    );
+    assert_eq!(outcome.candidates[0].candidate_origin, None);
+}
+
 fn metadata() -> ResolvedMetadata {
     ResolvedMetadata {
         doi: "10.1000/demo".to_string(),
@@ -126,14 +332,20 @@ fn metadata() -> ResolvedMetadata {
 }
 
 fn candidate(url: &str, priority: u8) -> OACandidate {
+    candidate_with_host(url, "fallback.test", priority)
+}
+
+fn candidate_with_host(url: &str, host: &str, priority: u8) -> OACandidate {
     OACandidate {
         url: url.to_string(),
-        host: "fallback.test".to_string(),
+        host: host.to_string(),
         license: Some("cc-by".to_string()),
         version: Some("published".to_string()),
         source_provider: "openalex".to_string(),
         access_check_status: "ok".to_string(),
         priority,
+        candidate_origin: None,
+        original_url: None,
     }
 }
 

@@ -131,6 +131,10 @@ pub struct OACandidate {
     pub source_provider: String,
     pub access_check_status: String,
     pub priority: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub candidate_origin: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
