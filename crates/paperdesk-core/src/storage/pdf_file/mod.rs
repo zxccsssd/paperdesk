@@ -56,7 +56,16 @@ pub fn validate_pdf_bytes(bytes: &[u8]) -> Result<(), ContractError> {
         return Ok(());
     }
 
-    if looks_like_html_login_or_forbidden(bytes, None, None) {
+    let prefix_kind = body_prefix_kind(bytes, None);
+    if prefix_kind == "site_challenge" {
+        return Err(ContractError::new(
+            FailureCode::PdfInvalidContent,
+            FailureStage::PdfDownload,
+            "site security challenge page detected instead of a PDF payload",
+        ));
+    }
+
+    if looks_like_html_login_or_forbidden_kind(prefix_kind, None) {
         return Err(ContractError::new(
             FailureCode::PdfInvalidContent,
             FailureStage::PdfDownload,
@@ -80,7 +89,16 @@ pub fn validate_pdf_response(
         return Ok(());
     }
 
-    if looks_like_html_login_or_forbidden(bytes, Some(http_status), mime_type) {
+    let prefix_kind = body_prefix_kind(bytes, mime_type);
+    if prefix_kind == "site_challenge" {
+        return Err(ContractError::new(
+            FailureCode::PdfInvalidContent,
+            FailureStage::PdfDownload,
+            "site security challenge page detected instead of a PDF payload",
+        ));
+    }
+
+    if looks_like_html_login_or_forbidden_kind(prefix_kind, Some(http_status)) {
         return Err(ContractError::new(
             FailureCode::PdfInvalidContent,
             FailureStage::PdfDownload,
@@ -105,6 +123,9 @@ pub fn body_prefix_kind(bytes: &[u8], mime_type: Option<&str>) -> &'static str {
 
     let prefix = response_prefix(bytes);
     let trimmed = prefix.trim_start();
+    if is_site_challenge_prefix(&prefix) {
+        return "site_challenge";
+    }
     if is_html_content_type(mime_type)
         || trimmed.starts_with("<!doctype html")
         || trimmed.starts_with("<html")
@@ -122,21 +143,29 @@ pub fn body_prefix_kind(bytes: &[u8], mime_type: Option<&str>) -> &'static str {
     "unknown"
 }
 
-fn looks_like_html_login_or_forbidden(
-    bytes: &[u8],
-    http_status: Option<u16>,
-    mime_type: Option<&str>,
-) -> bool {
-    matches!(http_status, Some(401 | 403))
-        || matches!(
-            body_prefix_kind(bytes, mime_type),
-            "html" | "login" | "forbidden"
-        )
+fn looks_like_html_login_or_forbidden_kind(prefix_kind: &str, http_status: Option<u16>) -> bool {
+    matches!(http_status, Some(401 | 403)) || matches!(prefix_kind, "html" | "login" | "forbidden")
 }
 
 fn response_prefix(bytes: &[u8]) -> String {
     let end = bytes.len().min(BODY_PREFIX_SNIFF_BYTES);
     String::from_utf8_lossy(&bytes[..end]).to_ascii_lowercase()
+}
+
+fn is_site_challenge_prefix(prefix: &str) -> bool {
+    prefix.contains("pow_challenge")
+        || prefix.contains("preparing to download")
+        || prefix.contains("making sure you're not a bot")
+        || prefix.contains("making sure you&#39;re not a bot")
+        || prefix.contains("checking your browser")
+        || prefix.contains("captcha")
+        || prefix.contains("recaptcha")
+        || prefix.contains("security verification")
+        || prefix.contains("\u{5b89}\u{5168}\u{9a8c}\u{8bc1}")
+        || prefix
+            .contains("\u{9a8c}\u{8bc1}\u{60a8}\u{4e0d}\u{662f}\u{81ea}\u{52a8}\u{7a0b}\u{5e8f}")
+        || prefix.contains("\u{81ea}\u{52a8}\u{7a0b}\u{5e8f}")
+        || prefix.contains("not a robot")
 }
 
 fn is_html_content_type(mime_type: Option<&str>) -> bool {

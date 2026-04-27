@@ -64,11 +64,16 @@ where
             let diagnostic =
                 download_diagnostic(&final_url, response.status, mime_type.as_deref(), &response);
             if response.status == 403 {
+                let message = if diagnostic.body_prefix_kind == "site_challenge" {
+                    format!("site security challenge when downloading `{}`", query.url)
+                } else {
+                    format!("forbidden when downloading `{}`", query.url)
+                };
                 return Err(ProviderRunError::new(
                     ContractError::new(
                         FailureCode::PdfForbidden,
                         FailureStage::PdfDownload,
-                        format!("forbidden when downloading `{}`", query.url),
+                        message,
                     ),
                     Some(403),
                     "forbidden",

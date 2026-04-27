@@ -124,3 +124,79 @@ fn http_pdf_downloader_rejects_html_login_page() {
     assert_eq!(diagnostic.body_prefix_kind, "html");
     assert!(!staged.exists());
 }
+
+#[test]
+fn http_pdf_downloader_rejects_site_challenge_page() {
+    let transport = MockHttpTransport::default().with_fixture(
+        "GET",
+        "https://example.test/challenge.pdf",
+        MockResponse::Ok(paperdesk_core::HttpResponse {
+            status: 200,
+            headers: vec![("content-type".to_string(), "text/html".to_string())],
+            body_bytes:
+                b"<html><title>Preparing to download ...</title><script>POW_CHALLENGE='x'</script></html>"
+                    .to_vec(),
+        }),
+    );
+    let downloader = HttpPdfDownloader::new(transport, profile());
+    let workspace = temp_dir("pdf_download_site_challenge");
+    let staged = workspace.join("paper.pdf.part");
+
+    let failure = downloader
+        .download_pdf(PdfDownloadQuery {
+            url: "https://example.test/challenge.pdf".to_string(),
+            temp_path: staged.to_string_lossy().into_owned(),
+            timeout_secs: 30,
+        })
+        .expect_err("site challenge page should be rejected");
+
+    assert_eq!(
+        failure.error.code,
+        paperdesk_core::FailureCode::PdfInvalidContent
+    );
+    assert!(failure.error.message.contains("site security challenge"));
+    let diagnostic = failure
+        .download_diagnostic
+        .expect("challenge failure should include download diagnostics");
+    assert_eq!(diagnostic.http_status, 200);
+    assert_eq!(diagnostic.body_prefix_kind, "site_challenge");
+    assert!(!staged.exists());
+}
+
+#[test]
+fn http_pdf_downloader_reports_forbidden_site_challenge() {
+    let transport = MockHttpTransport::default().with_fixture(
+        "GET",
+        "https://example.test/forbidden.pdf",
+        MockResponse::Ok(paperdesk_core::HttpResponse {
+            status: 403,
+            headers: vec![("content-type".to_string(), "text/html".to_string())],
+            body_bytes: "<html><title>security verification</title></html>"
+                .as_bytes()
+                .to_vec(),
+        }),
+    );
+    let downloader = HttpPdfDownloader::new(transport, profile());
+    let workspace = temp_dir("pdf_download_forbidden_challenge");
+    let staged = workspace.join("paper.pdf.part");
+
+    let failure = downloader
+        .download_pdf(PdfDownloadQuery {
+            url: "https://example.test/forbidden.pdf".to_string(),
+            temp_path: staged.to_string_lossy().into_owned(),
+            timeout_secs: 30,
+        })
+        .expect_err("forbidden site challenge should be rejected");
+
+    assert_eq!(
+        failure.error.code,
+        paperdesk_core::FailureCode::PdfForbidden
+    );
+    assert!(failure.error.message.contains("site security challenge"));
+    let diagnostic = failure
+        .download_diagnostic
+        .expect("forbidden challenge should include download diagnostics");
+    assert_eq!(diagnostic.http_status, 403);
+    assert_eq!(diagnostic.body_prefix_kind, "site_challenge");
+    assert!(!staged.exists());
+}

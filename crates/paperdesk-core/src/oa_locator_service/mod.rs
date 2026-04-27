@@ -270,7 +270,10 @@ fn mdpi_pdf_url(candidate: &OACandidate) -> Option<String> {
 
 fn pmc_pdf_url(candidate: &OACandidate) -> Option<String> {
     let host = candidate.host.trim().to_ascii_lowercase();
-    if host != "pmc.ncbi.nlm.nih.gov" {
+    if host != "pmc.ncbi.nlm.nih.gov"
+        && host != "www.ncbi.nlm.nih.gov"
+        && host != "ncbi.nlm.nih.gov"
+    {
         return None;
     }
 
@@ -279,15 +282,19 @@ fn pmc_pdf_url(candidate: &OACandidate) -> Option<String> {
     if lower_base.contains("/pdf") {
         return None;
     }
-    let marker = "/articles/";
-    let article_index = lower_base.find(marker)?;
-    let article_path = &base[..article_index + marker.len()];
-    let pmc_id = base[article_index + marker.len()..]
-        .split('/')
-        .next()
-        .filter(|value| value.to_ascii_uppercase().starts_with("PMC"))?;
 
-    Some(format!("{article_path}{pmc_id}/pdf/"))
+    let marker = if host == "pmc.ncbi.nlm.nih.gov" {
+        "/articles/"
+    } else {
+        "/pmc/articles/"
+    };
+    let article_index = lower_base.find(marker)?;
+    let raw_pmc_id = base[article_index + marker.len()..].split('/').next()?;
+    let pmc_id = normalize_pmc_id(raw_pmc_id)?;
+
+    Some(format!(
+        "https://pmc.ncbi.nlm.nih.gov/articles/{pmc_id}/pdf/"
+    ))
 }
 
 fn frontiers_pdf_url(candidate: &OACandidate) -> Option<String> {
@@ -411,6 +418,27 @@ fn host_from_url(url: &str) -> String {
 
 fn strip_query_and_fragment(url: &str) -> &str {
     url.split(['?', '#']).next().unwrap_or(url)
+}
+
+fn normalize_pmc_id(raw_pmc_id: &str) -> Option<String> {
+    let trimmed = raw_pmc_id.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let upper = trimmed.to_ascii_uppercase();
+    if let Some(digits) = upper.strip_prefix("PMC") {
+        if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Some(format!("PMC{digits}"));
+        }
+        return None;
+    }
+
+    if trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Some(format!("PMC{trimmed}"));
+    }
+
+    None
 }
 
 fn query_param<'a>(url: &'a str, name: &str) -> Option<&'a str> {

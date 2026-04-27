@@ -278,6 +278,73 @@ fn all_failed_candidates_keep_terminal_failure_and_record_attempts() {
 }
 
 #[test]
+fn all_failed_candidates_summarize_site_challenge_before_later_errors() {
+    let challenge_url = "https://academic.oup.com/paper.pdf";
+    let repository_url = "https://repository.example.test/handle/123";
+    let transport = MockHttpTransport::default()
+        .with_fixture(
+            "GET",
+            challenge_url,
+            MockResponse::Ok(paperdesk_core::HttpResponse {
+                status: 403,
+                headers: vec![("content-type".to_string(), "text/html".to_string())],
+                body_bytes: b"<html><title>security verification</title></html>".to_vec(),
+            }),
+        )
+        .with_fixture(
+            "GET",
+            repository_url,
+            MockResponse::Ok(paperdesk_core::HttpResponse {
+                status: 500,
+                headers: vec![("content-type".to_string(), "text/html".to_string())],
+                body_bytes: b"<html>temporary repository error</html>".to_vec(),
+            }),
+        );
+    let (report, artifacts, _) = execute(
+        vec![
+            candidate(challenge_url, "academic.oup.com", "unpaywall", 1),
+            candidate(repository_url, "repository.example.test", "unpaywall", 2),
+        ],
+        transport,
+        0,
+        "task_site_challenge_then_repository_error",
+    );
+
+    assert_eq!(report.task.status, TaskStatus::CompletedWithFailures);
+    assert_eq!(report.items[0].state, ItemState::PartialSuccess);
+    assert_eq!(
+        report.items[0].failure_code,
+        Some(FailureCode::PdfForbidden)
+    );
+
+    let source = artifacts.item_artifacts[0]
+        .source_json
+        .as_ref()
+        .expect("source json should be recorded");
+    assert_eq!(json_str(source, "selected_oa_url"), Some(challenge_url));
+    let download = source
+        .get("download")
+        .expect("download diagnostic should be recorded");
+    assert_eq!(
+        json_str(download, "body_prefix_kind"),
+        Some("site_challenge")
+    );
+    let attempts = source
+        .get("download_attempts")
+        .and_then(|value| value.as_array())
+        .expect("download attempts should be recorded");
+    assert_eq!(attempts.len(), 2);
+    assert_eq!(
+        json_str(&attempts[0], "body_prefix_kind"),
+        Some("site_challenge")
+    );
+    assert_eq!(
+        json_str(&attempts[1], "failure_code"),
+        Some("download_interrupted")
+    );
+}
+
+#[test]
 fn normalized_candidate_success_updates_selected_oa_url() {
     let doi_url = "https://doi.org/10.1371/journal.pone.0309052";
     let normalized_pdf_url =

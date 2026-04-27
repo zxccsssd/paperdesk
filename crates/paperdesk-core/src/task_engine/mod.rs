@@ -443,7 +443,7 @@ where
         let mut download_attempts = Vec::new();
         let mut successful_download = None;
         let mut successful_candidate = None;
-        let mut last_failure = None;
+        let mut download_failures = Vec::new();
 
         for (candidate_index, candidate) in oa_outcome.candidates.iter().enumerate() {
             let download_outcome = match self.pdf_downloader.download_pdf(PdfDownloadQuery {
@@ -472,13 +472,18 @@ where
                         &item.item_id,
                         "download_pdf",
                     ));
+                    let error = failure.error;
                     download_attempts.push(failed_download_attempt_json(
                         candidate_index,
                         candidate,
-                        &failure.error,
+                        &error,
                         download_diagnostic.as_ref(),
                     ));
-                    last_failure = Some((failure.error, candidate.clone(), download_diagnostic));
+                    download_failures.push(DownloadCandidateFailure {
+                        error,
+                        candidate: candidate.clone(),
+                        diagnostic: download_diagnostic,
+                    });
                     continue;
                 }
             };
@@ -494,7 +499,11 @@ where
                     &download_result,
                     Some(&error),
                 ));
-                last_failure = Some((error, candidate.clone(), None));
+                download_failures.push(DownloadCandidateFailure {
+                    error,
+                    candidate: candidate.clone(),
+                    diagnostic: None,
+                });
                 continue;
             }
 
@@ -514,26 +523,24 @@ where
             match (successful_candidate, successful_download) {
                 (Some(candidate), Some(result)) => (candidate, result),
                 _ => {
-                    let (error, failed_candidate, download_diagnostic) = last_failure
-                        .unwrap_or_else(|| {
-                            (
-                                ContractError::new(
-                                    FailureCode::DownloadInterrupted,
-                                    FailureStage::PdfDownload,
-                                    "all OA candidates failed before a PDF could be downloaded",
-                                ),
-                                oa_outcome.candidates[0].clone(),
-                                None,
-                            )
+                    let failure = select_representative_download_failure(&download_failures)
+                        .unwrap_or_else(|| DownloadCandidateFailure {
+                            error: ContractError::new(
+                                FailureCode::DownloadInterrupted,
+                                FailureStage::PdfDownload,
+                                "all OA candidates failed before a PDF could be downloaded",
+                            ),
+                            candidate: oa_outcome.candidates[0].clone(),
+                            diagnostic: None,
                         });
-                    handle_download_failure(request, item, event_bus, &error);
+                    handle_download_failure(request, item, event_bus, &failure.error);
                     let mut failed_download = json!({
-                        "selected_oa_url": failed_candidate.url.clone(),
-                        "selected_oa_host": failed_candidate.host.clone(),
+                        "selected_oa_url": failure.candidate.url.clone(),
+                        "selected_oa_host": failure.candidate.host.clone(),
                         "download_status": "failed",
                         "download_attempts": download_attempts,
                     });
-                    if let Some(diagnostic) = download_diagnostic.as_ref() {
+                    if let Some(diagnostic) = failure.diagnostic.as_ref() {
                         merge_json_value(
                             &mut failed_download,
                             &json!({ "download": failed_download_json(diagnostic) }),
@@ -735,6 +742,13 @@ struct ItemExecutionOutcome {
     audits: Vec<ProviderAttemptAudit>,
     dedupe: DedupeDecision,
     artifact: TaskExecutionItemArtifact,
+}
+
+#[derive(Debug, Clone)]
+struct DownloadCandidateFailure {
+    error: ContractError,
+    candidate: OACandidate,
+    diagnostic: Option<DownloadFailureDiagnostic>,
 }
 
 fn build_task_item(
@@ -1025,6 +1039,7 @@ fn failed_download_attempt_json(
         "final_url": diagnostic.map(|value| value.final_url.clone()),
         "http_status": diagnostic.map(|value| value.http_status),
         "mime_type": diagnostic.map(|value| value.mime_type.clone()),
+        "body_prefix_kind": diagnostic.map(|value| value.body_prefix_kind.clone()),
         "result_status": download_attempt_failure_status(error),
         "failure_code": error.code,
         "failure_message": error.message.clone(),
@@ -1038,6 +1053,32 @@ fn download_attempt_failure_status(error: &ContractError) -> &'static str {
         FailureCode::DownloadInterrupted => "download_interrupted",
         _ => "failed",
     }
+}
+
+fn select_representative_download_failure(
+    failures: &[DownloadCandidateFailure],
+) -> Option<DownloadCandidateFailure> {
+    failures
+        .iter()
+        .find(|failure| {
+            failure
+                .diagnostic
+                .as_ref()
+                .map(|diagnostic| diagnostic.body_prefix_kind == "site_challenge")
+                .unwrap_or(false)
+        })
+        .or_else(|| {
+            failures
+                .iter()
+                .find(|failure| failure.error.code == FailureCode::PdfForbidden)
+        })
+        .or_else(|| {
+            failures
+                .iter()
+                .find(|failure| failure.error.code == FailureCode::DownloadInterrupted)
+        })
+        .or_else(|| failures.last())
+        .cloned()
 }
 
 fn merge_json(target: &mut Option<Value>, extra: &Value) {

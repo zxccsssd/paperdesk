@@ -284,6 +284,51 @@ fn mdpi_article_page_candidate_adds_pdf_candidate() {
 }
 
 #[test]
+fn legacy_ncbi_pmc_article_candidate_adds_canonical_pdf_candidate() {
+    let primary = StubLocator {
+        candidates: vec![candidate_with_host(
+            "https://www.ncbi.nlm.nih.gov/pmc/articles/3077984",
+            "www.ncbi.nlm.nih.gov",
+            2,
+        )],
+        fail: false,
+        provider_name: "unpaywall",
+    };
+    let fallback = StubLocator {
+        candidates: Vec::new(),
+        fail: false,
+        provider_name: "openalex",
+    };
+
+    let outcome = FixedOALocator::new(primary, fallback)
+        .locate_oa(OALocateQuery {
+            normalized_doi: "10.1093/aob/mcq264".to_string(),
+            metadata: metadata(),
+        })
+        .expect("legacy NCBI PMC article page should be normalized");
+
+    assert_eq!(
+        outcome
+            .candidates
+            .iter()
+            .map(|candidate| candidate.url.as_str())
+            .collect::<Vec<_>>(),
+        vec![
+            "https://pmc.ncbi.nlm.nih.gov/articles/PMC3077984/pdf/",
+            "https://www.ncbi.nlm.nih.gov/pmc/articles/3077984",
+        ]
+    );
+    assert_eq!(
+        outcome.candidates[0].candidate_origin.as_deref(),
+        Some("normalized_from_landing_page")
+    );
+    assert_eq!(
+        outcome.candidates[0].original_url.as_deref(),
+        Some("https://www.ncbi.nlm.nih.gov/pmc/articles/3077984")
+    );
+}
+
+#[test]
 fn oxford_forbidden_candidate_is_not_public_pdf_normalized() {
     let primary = StubLocator {
         candidates: vec![candidate_with_host(
